@@ -30,16 +30,20 @@ fi
 [ -f "yolov9-$SIZE.pt" ] || curl -fsSL -o "yolov9-$SIZE.pt" \
   "https://github.com/WongKinYiu/yolov9/releases/download/v0.1/yolov9-$SIZE-converted.pt"
 
-if [ ! -f venv/.xdnac-ready ]; then
+VENV_TAG="torch-2.5.1 opencv-headless 1"           # change it when the pins below change: the venv is rebuilt
+if [ "$(cat venv/.xdnac-ready 2>/dev/null)" != "$VENV_TAG" ]; then
   rm -rf venv
   uv venv -q --python 3.11 venv
   uv pip install -q --python venv/bin/python torch==2.5.1 torchvision==0.20.1 \
     --index-url https://download.pytorch.org/whl/cpu
-  grep -v -i -E "^(torch|torchvision)([^a-z]|$)" yolov9/requirements.txt > requirements-notorch.txt
+  # YOLOv9's requirements without torch (installed above), and OpenCV without GUI: opencv-python needs X11 libraries
+  # (libxcb, libGL) that servers and containers usually lack; the export only imports OpenCV.
+  grep -v -i -E "^(torch|torchvision)([^a-z]|$)" yolov9/requirements.txt \
+    | sed -E 's/^opencv-python([^-a-z]|$)/opencv-python-headless\1/' > requirements-notorch.txt
   uv pip install -q --python venv/bin/python -r requirements-notorch.txt \
     "onnx==1.18.0" onnxruntime "onnx-simplifier==0.5.0" "onnxsim==0.8.1" "onnxscript==0.7.2" "onnx-ir==1.1.0" \
     "ml-dtypes==0.7.0" "setuptools<81"
-  touch venv/.xdnac-ready
+  echo "$VENV_TAG" > venv/.xdnac-ready
 fi
 
 cp "yolov9-$SIZE.pt" yolov9/
