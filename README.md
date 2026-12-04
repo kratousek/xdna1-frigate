@@ -52,7 +52,7 @@ while the host ran its usual services.
 
 ```sh
 sudo apt install python3-venv g++ git curl     # Debian / Ubuntu
-git clone <this repository> xdna1-frigate && cd xdna1-frigate
+git clone https://github.com/kratousek/xdna1-frigate.git && cd xdna1-frigate
 python3 -m venv venv && . venv/bin/activate && pip install -r requirements.txt
 scripts/build_runtime.sh                      # builds xdnac/runtime/libxdnac_rt.so (about 10 s)
 scripts/check_system.sh                       # read-only check of the device, driver, limits and packages
