@@ -24,9 +24,9 @@ scripts/export_yolov9.sh m 320          # -> models/yolov9-m-320.onnx
 scripts/export_yolov9.sh s 640          # -> models/yolov9-s-640.onnx
 ```
 
-The script needs `git`, `curl` and [uv](https://docs.astral.sh/uv/) (uv supplies the Python 3.11 that PyTorch 2.5.1
-needs). The first run downloads about 1 GB (PyTorch for the CPU and the YOLOv9 requirements) into
-`build/yolov9-export`. It pins everything that changes the exported graph: YOLOv9 repository commit `5b1ea9a`,
+The script needs `git`, `curl` and [uv](https://docs.astral.sh/uv/) (`pip install uv` in the venv is enough; uv
+supplies the Python 3.11 that PyTorch 2.5.1 needs). The first run downloads about 1 GB (PyTorch for the CPU and the
+YOLOv9 requirements) into `build/yolov9-export`, which then takes about 2 GB. It pins everything that changes the exported graph: YOLOv9 repository commit `5b1ea9a`,
 PyTorch 2.5.1, ONNX opset 12, onnx 1.18.0, onnxsim 0.8.1. It reproduces the tested files byte for byte:
 
 | File | Size (bytes) | SHA-256 |

@@ -44,18 +44,20 @@ while the host ran its usual services.
 - Linux with the `amdxdna` driver (in the mainline kernel since 6.14) and the NPU firmware from linux-firmware
   (`/lib/firmware/amdnpu/1502_00/`). Tested: Proxmox VE kernel 6.14.11, firmware 1.5.2.380.
 - Read/write access to `/dev/accel/accel0` and an unlimited locked-memory limit (the runtime locks its NPU buffers).
-- Python 3 with numpy, onnx, onnxruntime, opencv and pyzmq (tested with Python 3.14 on Ubuntu 26.04).
+- Python 3 with numpy, onnx, onnxruntime, opencv and pyzmq (tested with Python 3.14 on Ubuntu 26.04 and Python 3.13 on
+  Debian 13).
 - To build the runtime: g++ with C++17 and OpenMP, and the Linux UAPI headers (`linux-libc-dev`).
 
 ## Quick start
 
 ```sh
+sudo apt install python3-venv g++ git curl     # Debian / Ubuntu
 git clone <this repository> xdna1-frigate && cd xdna1-frigate
 python3 -m venv venv && . venv/bin/activate && pip install -r requirements.txt
 scripts/build_runtime.sh                      # builds xdnac/runtime/libxdnac_rt.so (about 10 s)
 scripts/check_system.sh                       # read-only check of the device, driver, limits and packages
 
-# 1. a model: see docs/MODELS.md (scripts/export_yolov9.sh s 320 -> models/yolov9-s-320.onnx)
+# 1. a model: see docs/MODELS.md (pip install uv; scripts/export_yolov9.sh s 320 -> models/yolov9-s-320.onnx)
 # 2. at least 8 calibration images in calib/, ideally frames from your own cameras
 # 3. compile (CPU only, seconds to a minute) and check it on the NPU (verify2 compiles it again, identically)
 python3 -m xdnac.compile models/yolov9-s-320.onnx --calib-dir calib --out-dir packages

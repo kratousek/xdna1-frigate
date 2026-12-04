@@ -2,7 +2,8 @@
 
 Run these after installing, after changing the calibration images or the model, and after kernel, driver or NPU
 firmware updates (compile the packages again first: the compiler chooses the address mode by the firmware, see
-[HOW_IT_WORKS.md](HOW_IT_WORKS.md)). Only one process should use the NPU during the latency measurements.
+[HOW_IT_WORKS.md](HOW_IT_WORKS.md)). Latency measurements need an otherwise idle NPU and CPU: a second NPU user, or a
+busy container on the same CPU cores, slows them down a lot.
 
 ## 1. The system: `scripts/check_system.sh`
 
@@ -63,6 +64,8 @@ It performs Frigate's handshake, sends the image 20 times as Frigate would (`nch
 detections in pixels of the image and the round-trip time.
 
 ## 4. Accuracy on COCO: `xdnac.eval_coco`
+
+Needs `unzip` (`sudo apt install unzip`) and about 3 GB of disk for COCO val2017 and its annotations.
 
 ```sh
 mkdir -p coco && cd coco
