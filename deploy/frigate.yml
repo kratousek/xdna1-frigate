@@ -1,0 +1,15 @@
+# Frigate configuration for the XDNA1 detector (merge into your Frigate config).
+# The base name of model.path selects the package (<pkg-dir>/yolov9-m-320.xdnapkg); use the ONNX file you compiled.
+detectors:
+  xdna1:
+    type: zmq
+    endpoint: tcp://192.0.2.10:5555   # address of the machine running xdnac.frigate_zmq
+
+model:
+  path: /config/model_cache/yolov9-m-320.onnx
+  model_type: yolo-generic
+  width: 320
+  height: 320
+  input_tensor: nchw
+  input_dtype: float
+  labelmap_path: /labelmap/coco-80.txt

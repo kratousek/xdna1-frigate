@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+/build/
+/venv/
+/.venv/
+/models/
+/calib/
+/coco/
+/packages/
+*.xdnapkg/
+*.onnx
+*.pt
+xdnac/runtime/*.so
+xdnac/runtime/*.so.new
+coco_eval_results.json

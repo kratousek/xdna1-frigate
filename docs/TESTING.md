@@ -1,0 +1,80 @@
+# Testing
+
+Run these after installing, after changing the calibration images or the model, and after kernel, driver or NPU
+firmware updates. Only one process should use the NPU during the latency measurements.
+
+## 1. The system: `scripts/check_system.sh`
+
+Read-only. Checks the NPU device and its PCI id, the firmware version, access rights, the locked-memory limit, the
+Python packages and the runtime library. Every line should say `OK` and the last line `ready`.
+
+## 2. On the NPU, bit for bit: `xdnac.verify2`
+
+```sh
+python3 -m xdnac.verify2 --models-dir models --images-dir calib --models yolov9-s-320.onnx --stress 2
+```
+
+It compiles the model (the first 8 images of `--images-dir` calibrate it), writes the package to `--out-dir`
+(default `packages`) and then checks, on the first 10 images:
+
+| Line | What is checked | Pass condition |
+|---|---|---|
+| `[BIT-EXACT]` | every tensor the NPU computes against the reference simulator | 0 tensors differ |
+| `[FAST I/O]` | the runtime's input quantization and output conversion against the plain numpy path | `True` |
+| `[FAST TAIL]` | the C++ decoding of the YOLO head against ONNX Runtime | box < 0.02 px, score < 1e-5 |
+| `[STRESS image k]` | with `--stress N`: all tensors again on N more images (catches stale data between frames) | 0 differ |
+| `[DETECTIONS]` | the detections against the FP32 model in ONNX Runtime (confidence 0.25) | F1 >= 95 %, mean IoU >= 0.95 |
+| `[LATENCY]` | median time per frame over `--iters` runs (default 20), split into NPU and CPU parts | - |
+
+The exit code is 0 only if everything passed. An example (yolov9-s-320 on a Ryzen 7 8845HS; this run shared the NPU
+with a running detector service, hence 46 ms instead of about 10 ms):
+
+```
+[BIT-EXACT] tensors differing from xdna-ref-sim: 0 of 242 | graph outputs identical -> PASS
+[FAST I/O] runtime input quantization + NCHW float outputs identical to the numpy path: True
+[FAST TAIL] state on | max difference from the ONNX Runtime tail on 10 images: box 1.22e-04 px, score 1.32e-07
+[STRESS image 1] tensors differing: 0 of 242
+[STRESS image 2] tensors differing: 0 of 242
+[DETECTIONS 10 images, NPU vs FP32 ONNX Runtime] TP=44 FP=1 FN=0 | F1=98.9% | MeanIoU=0.989
+[LATENCY 20 runs] end-to-end 45.84 ms (21.8 FPS) | graph 45.33 | NPU 44.12 | sync 0.00 | pack 0.13 | unpack 0.00 | cpu-ops 1.05 | tail 0.51 | ioctls 11 tiles 423
+>>> OVERALL: PASS <<<
+```
+
+Bit-exactness is the main test: the reference simulator (`xdnac/ref_sim.py`) is an independent integer model of what
+the engine must compute, so a single wrong bit anywhere on the NPU shows up. The detection check only says that the
+quantization is good on these images; for accuracy use step 4.
+
+While testing, `sudo dmesg | grep -i amdxdna` should not show new errors.
+
+## 3. The detector without Frigate: `xdnac.zmq_check`
+
+Start the detector (`python3 -m xdnac.frigate_zmq ...`, see [FRIGATE.md](FRIGATE.md)), then:
+
+```sh
+python3 -m xdnac.zmq_check --endpoint tcp://127.0.0.1:5555 --model yolov9-s-320.onnx --image calib/<an image>.jpg
+```
+
+It performs Frigate's handshake, sends the image 20 times as Frigate would (`nchw`, `float`) and prints the
+detections in pixels of the image and the round-trip time.
+
+## 4. Accuracy on COCO: `xdnac.eval_coco`
+
+```sh
+mkdir -p coco && cd coco
+curl -LO http://images.cocodataset.org/zips/val2017.zip                       # 5000 images, about 1 GB
+curl -LO http://images.cocodataset.org/annotations/annotations_trainval2017.zip
+unzip -q val2017.zip && unzip -q annotations_trainval2017.zip && cd ..
+python3 -m xdnac.eval_coco --coco-dir coco --models-dir models --images-dir calib \
+    --models yolov9-s-320.onnx --fp32-limit 500 --npu-limit 500
+```
+
+It computes the official COCO mAP (pycocotools) of the NPU and of the FP32 model on the first images of val2017
+(by image id), the agreement of their detections, and with a larger `--npu-limit` (up to 5000) it doubles as a
+stress test with latency percentiles and a memory-leak check. The input is letterboxed as in the YOLOv9 evaluation.
+The README's numbers come from `--fp32-limit 500 --npu-limit 500`. The FP32 part runs on the CPU and takes longer
+than the NPU part.
+
+## 5. In Frigate
+
+The detector logs the median latency every `--log-every` requests, and Frigate's *System metrics* page shows the
+detector's inference speed. Compare a few events with what you expect before relying on it.

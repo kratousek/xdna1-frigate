@@ -1,0 +1,21 @@
+# Frigate ZMQ detector on the AMD XDNA1 NPU. Adjust the paths (here: repository in /opt/xdna1-frigate with a venv),
+# copy to /etc/systemd/system/ and run: systemctl daemon-reload && systemctl enable --now xdna1-detector
+[Unit]
+Description=Frigate ZMQ detector on the AMD XDNA1 NPU (xdna1-frigate)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/xdna1-frigate
+Environment=OMP_NUM_THREADS=4
+Environment=OMP_WAIT_POLICY=PASSIVE
+Environment=GOMP_SPINCOUNT=0
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/xdna1-frigate/venv/bin/python -m xdnac.frigate_zmq --pkg-dir /opt/xdna1-frigate/packages --preload yolov9-m-320 --endpoint tcp://0.0.0.0:5555 --log-every 100
+Restart=on-failure
+RestartSec=2
+LimitMEMLOCK=infinity
+
+[Install]
+WantedBy=multi-user.target

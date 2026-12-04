@@ -1,0 +1,14 @@
+diff --git a/compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/CMakeLists.txt b/compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/CMakeLists.txt
+index 140f4ee..f3ff767 100644
+--- a/compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/CMakeLists.txt
++++ b/compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/CMakeLists.txt
+@@ -14,6 +14,9 @@ iree_c_embed_data(
+     "uKernels/npu1/chess/matmul.cc"
+     "uKernels/npu1/chess/softmax.cc"
+     "uKernels/npu1/chess/zero_fill.cc"
++    "uKernels/npu1/peano/matmul.cc"
++    "uKernels/npu1/peano/trunci.cc"
++    "uKernels/npu1/peano/zero_fill.cc"
+     "uKernels/npu4/chess/chess_intrinsic_wrapper.cpp"
+     "uKernels/npu4/chess/matmul.cc"
+     "uKernels/npu4/chess/softmax.cc"

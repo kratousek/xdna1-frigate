@@ -1,0 +1,8 @@
+# Runtime and compiler (tested versions in brackets)
+numpy                   # 2.3.5
+onnx                    # 1.23.2
+onnxruntime             # 1.32.0
+opencv-python-headless  # 5.1.0
+pyzmq                   # 27.1.0
+# Only for python3 -m xdnac.eval_coco
+pycocotools

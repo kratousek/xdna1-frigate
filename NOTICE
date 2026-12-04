@@ -1,0 +1,14 @@
+xdna1-frigate
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes third-party software:
+
+- third_party/amdxdna-shim: the user-space interface to the Linux amdxdna driver from iree-amd-aie
+  (https://github.com/nod-ai/iree-amd-aie, commit fddfec1be6ceefbdb890079d957947dfa1fe0848),
+  Copyright (C) 2019-2024 Advanced Micro Devices, Inc. and Xilinx, Inc.,
+  licensed under the Apache License v2.0 with LLVM Exceptions (LICENSE.iree-amd-aie); amdxdna_accel.h is
+  GPL-2.0 WITH Linux-syscall-note (LICENSE.GPL-2.0), ert.h is dual-licensed Apache-2.0 / GPL-2.0.
+  See third_party/amdxdna-shim/README.md.
+
+- engine/dev/stock_256x128x128.mlir is output of the iree-amd-aie compiler, and the engine in xdnac/pdi_lib is built
+  with iree-amd-aie, bootgen (part of iree-amd-aie) and Peano / llvm-aie (https://github.com/Xilinx/llvm-aie).
