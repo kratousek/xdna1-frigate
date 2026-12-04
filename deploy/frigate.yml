@@ -4,12 +4,13 @@ detectors:
   xdna1:
     type: zmq
     endpoint: tcp://192.0.2.10:5555   # address of the machine running xdnac.frigate_zmq
+    request_timeout_ms: 500           # Frigate's default is 200 ms; a slower request makes Frigate reconnect
 
 model:
   path: /config/model_cache/yolov9-m-320.onnx
   model_type: yolo-generic
   width: 320
   height: 320
-  input_tensor: nchw
-  input_dtype: float
+  input_tensor: nhwc   # 8-bit pixels: a quarter of the data of nchw/float (the detector accepts both)
+  input_dtype: int
   labelmap_path: /labelmap/coco-80.txt

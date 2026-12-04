@@ -46,18 +46,27 @@ detectors:
   xdna1:
     type: zmq
     endpoint: tcp://<detector host>:5555
+    request_timeout_ms: 500   # Frigate's default is 200 ms; a slower request makes Frigate reconnect
 
 model:
   path: /config/model_cache/yolov9-m-320.onnx   # the same ONNX file you compiled; its name selects the package
   model_type: yolo-generic
   width: 320
   height: 320
-  input_tensor: nchw
-  input_dtype: float
+  input_tensor: nhwc
+  input_dtype: int
   labelmap_path: /labelmap/coco-80.txt
 ```
 
-`deploy/frigate.yml` holds the same snippet. Restart Frigate; the detector logs the handshake
+`input_tensor: nhwc` with `input_dtype: int` makes Frigate send 8-bit pixels (a quarter of the data of floats); the
+detector also accepts `nchw` and `float`. `deploy/frigate.yml` holds the same snippet.
+
+Frigate asks the detector for the model only when it starts. If the detector is not reachable then, Frigate logs
+`Failed to initialize model ...` and afterwards `Model not ready, returning zero detections`, and it detects nothing
+until it is restarted. Start the detector before Frigate. If the detector restarts while Frigate runs, Frigate
+reconnects by itself.
+
+Restart Frigate; the detector logs the handshake
 (`Handshake model_request='yolov9-m-320.onnx' -> {'model_available': True, 'model_loaded': True}`), and Frigate's
 *System metrics* page shows the detector's inference speed.
 
@@ -80,10 +89,12 @@ Running the detector in Docker has not been tested; it would need the same devic
 
 ## Troubleshooting
 
+- Frigate logs `Model not ready, returning zero detections`: the detector was not reachable when Frigate started;
+  start it and restart Frigate (see above).
 - `RuntimeError: ... is PCI 1022:17f0, not an XDNA1 NPU`: this NPU is not supported (see the README).
 - The model fails to load with an out-of-memory or `mmap` error: raise the locked-memory limit (`ulimit -l unlimited`,
   `LimitMEMLOCK=infinity`, `lxc.prlimit.memlock: unlimited`).
-- `Model 'xyz.onnx' not found in packages`: the package name must match Frigate's model file name, or use
+- `Model '....onnx' not found in <pkg-dir>`: the package name must match Frigate's model file name, or use
   `--fallback-model`.
 - Latency much higher than in the README: another process is using the NPU, or the CPU is busy; check with
   `python3 -m xdnac.verify2` while Frigate is stopped.

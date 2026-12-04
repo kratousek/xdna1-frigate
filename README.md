@@ -18,6 +18,9 @@ the gap with its own small toolchain:
 > **one machine only** (Ryzen 7 8845HS, NPU firmware 1.5.2.380, Linux 6.14). Read [Support](#support) before you
 > use it.
 
+**Setting it up:** [docs/SETUP.md](docs/SETUP.md) walks you through it step by step, from checking the NPU to
+detections in Frigate.
+
 ## Results
 
 Measured on a Ryzen 7 8845HS in an LXC container (Proxmox VE, kernel 6.14.11, NPU firmware 1.5.2.380, 4 CPU threads),
@@ -50,6 +53,8 @@ while the host ran its usual services.
 
 ## Quick start
 
+The short version of [docs/SETUP.md](docs/SETUP.md):
+
 ```sh
 sudo apt install python3-venv g++ git curl     # Debian / Ubuntu
 git clone https://github.com/kratousek/xdna1-frigate.git && cd xdna1-frigate
@@ -72,6 +77,7 @@ python3 -m xdnac.zmq_check --endpoint tcp://127.0.0.1:5555 --model yolov9-s-320.
 
 ## Documentation
 
+- [docs/SETUP.md](docs/SETUP.md) – step by step from a fresh machine to detections in Frigate
 - [docs/MODELS.md](docs/MODELS.md) – getting the YOLOv9 models, which ones are tested, calibration images
 - [docs/TESTING.md](docs/TESTING.md) – what the tests check and how to run them (bit-exactness, detections, COCO mAP)
 - [docs/FRIGATE.md](docs/FRIGATE.md) – Frigate configuration, running the detector as a service, Proxmox LXC
