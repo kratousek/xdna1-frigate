@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // xdnac_rt.cpp — Standalone Zero-Copy Direct-ioctl AMD XDNA1 (npu1_4col) Runtime
 // Compiles into libxdnac_rt.so with ZERO IREE runtime dependencies (links only shim_xdna).
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -176,7 +177,12 @@ int xdnac_run_txn(XdnacDevice* h, XdnacTxnCmd* tc, uint32_t timeout_ms) {
     fprintf(stderr, "[xdnac_rt] issue_command failed: errno=%d\n", err);
     return -err;
   }
-  int w = h->hwq->wait_command(cmd_bo, timeout_ms ? timeout_ms : 10000);
+  // A signal (for example SIGTERM while the detector stops) interrupts the wait, not the command on the NPU:
+  // wait again, so that the command finishes before the caller goes on (and before buffers are freed).
+  int w;
+  do {
+    w = h->hwq->wait_command(cmd_bo, timeout_ms ? timeout_ms : 10000);
+  } while (w == -EINTR);
   if (w <= 0) {
     fprintf(stderr, "[xdnac_rt] wait_command failed/timeout: %d\n", w);
     return (w == 0) ? -110 : w;
