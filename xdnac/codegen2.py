@@ -31,11 +31,12 @@ import json
 import math
 import os
 from collections import defaultdict
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
 from . import txn as T
+from .device import address_mode
 from .codegen import (ENGINE, PDI_LIB_DIR, _check_no_magic_collision, _DynKTemplate,
                       compile_to_xdnapkg, pack_inband_param_chunk_128)
 from .hw_spec import align_up
@@ -170,14 +171,21 @@ def emit_run(tmpl: _DynKTemplate, n_rep: int, a_bds, b_words: int, b_off: int, c
 def compile_to_xdnapkg2(graph: XdnaGraph, weights: Dict[str, np.ndarray], out_pkg_dir: str,
                         direct: bool = True, verbose: bool = True, share: bool = True, bench_reps: int = 0,
                         fuse_add: bool = True, split_s2: bool = True, stem_q: bool = True,
-                        abs_addr: bool = None, qrows: int = 3, tokens: int = 1, group: int = 3) -> str:
-    if abs_addr is None:               # absolute BD addresses need no zero tiles (engines with the row mask)
-        abs_addr = bool(int(os.environ.get("XO_ABS", "1"))) and bool(ENGINE["mask"])
+                        abs_addr: Optional[bool] = None, qrows: int = 3, tokens: int = 1, group: int = 3) -> str:
+    """abs_addr: absolute DMA addresses in the control code (True) or the firmware's address patching (False);
+    None = device.address_mode("auto"): absolute only on an NPU with tested firmware."""
+    if abs_addr is None:
+        abs_addr = address_mode("auto") == "abs"
+    abs_addr = bool(abs_addr) and bool(ENGINE["mask"])      # absolute addresses need the engine's row mask
+    # The pre-pass writes the graph description (program.json). Its weights and control code are for convolutions
+    # packed by the CPU, which this engine does not run (see the check at the end): the package starts without them.
     compile_to_xdnapkg(graph, weights, out_pkg_dir, bd_repeat=True)
     with open(os.path.join(out_pkg_dir, "program.json")) as f:
         prog = json.load(f)
-    wt_blob = bytearray(open(os.path.join(out_pkg_dir, "weights.bin"), "rb").read())
-    txn_blob = bytearray(open(os.path.join(out_pkg_dir, "txns.bin"), "rb").read())
+    for op in prog["ops"]:
+        op.pop("chunks", None)
+    wt_blob = bytearray()
+    txn_blob = bytearray()
     tmpl = _DynKTemplate(os.path.join(PDI_LIB_DIR, f"{ENGINE['name']}.npu_inst.txt"))
     PA = ENGINE["param_a"]                       # dummy A chunks consumed with the parameter chunk
     # Engine v6: the parameter chunk is the FIRST B chunk of a tile and carries a plan (number of activation chunks,
@@ -462,7 +470,12 @@ def compile_to_xdnapkg2(graph: XdnaGraph, weights: Dict[str, np.ndarray], out_pk
 
     zprm = pack_inband_param_chunk_128(np.zeros(N_T, np.int64), np.zeros(N_T, np.int64), np.ones(N_T, np.int64),
                                        None, 1, -32767, 32767, 0)
-    zero_wt_off = put_weights(np.concatenate([np.zeros((128, N_T), np.int8), zprm], axis=0))
+    zero_wt: List[int] = []                      # weights of the zero-fill runs (address patching only)
+
+    def zero_wt_off() -> int:
+        if not zero_wt:
+            zero_wt.append(put_weights(np.concatenate([np.zeros((128, N_T), np.int8), zprm], axis=0)))
+        return zero_wt[0]
 
     def conv_params(op: Dict[str, Any]):
         n = node_by_id[op["id"]]
@@ -914,7 +927,7 @@ def compile_to_xdnapkg2(graph: XdnaGraph, weights: Dict[str, np.ndarray], out_pk
                     sp.append(dict(len=4096 - used, d0w=16, d1w=256, d1s=16, arg=2, it=0, off=TRASH_OFF + 64 * col))
                 c_bds.append(sp)
             y += ny
-            o_, n_, _ = emit_run(tmpl, 1, a_bds, 2 * 1024, zero_wt_off, c_bds)
+            o_, n_, _ = emit_run(tmpl, 1, a_bds, 2 * 1024, zero_wt_off(), c_bds)
             chunks += o_; nops += n_; runs += 1
         return chunks, nops, runs
 

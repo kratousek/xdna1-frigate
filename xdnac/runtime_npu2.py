@@ -9,7 +9,8 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import onnxruntime as ort
 
-from .runtime_npu import _GraphStats, check_npu_device, get_rt_lib
+from .device import check_npu_device, firmware_tested, firmware_version
+from .runtime_npu import _GraphStats, get_rt_lib
 
 I32P = ctypes.POINTER(ctypes.c_int32)
 
@@ -34,9 +35,9 @@ class XdnacNpuRunner2:
         lib.xdnac_graph_add_copy.restype = None
         lib.xdnac_graph_read_tensor.argtypes = [ctypes.c_void_p, ctypes.c_int32, ctypes.c_void_p]
         lib.xdnac_graph_read_tensor.restype = None
-        lib.xdnac_graph_op_prof.argtypes = [ctypes.POINTER(ctypes.c_double), ctypes.c_int]
+        lib.xdnac_graph_op_prof.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_double), ctypes.c_int]
         lib.xdnac_graph_op_prof.restype = ctypes.c_int
-        lib.xdnac_graph_op_prof_reset.argtypes = []
+        lib.xdnac_graph_op_prof_reset.argtypes = [ctypes.c_void_p]
         lib.xdnac_graph_op_prof_reset.restype = None
         lib.xdnac_graph_set_tensor_split.argtypes = [ctypes.c_void_p, ctypes.c_int32, ctypes.c_size_t]
         lib.xdnac_graph_set_tensor_split.restype = None
@@ -62,6 +63,13 @@ class XdnacNpuRunner2:
         with open(os.path.join(pkg_dir, "program.json")) as f:
             self.prog = json.load(f)
         xo = self.xo = self.prog["xopt"]
+        if (xo.get("stat", {}).get("abs_addr") and not firmware_tested()
+                and os.environ.get("XDNAC_ALLOW_ABS_ADDR") != "1"):
+            raise RuntimeError(
+                f"{pkg_dir} was compiled with absolute DMA addresses, which are verified only on the tested NPU "
+                f"firmware; this NPU runs firmware {firmware_version() or '(unknown)'}. Compile the package again on "
+                "this machine (python3 -m xdnac.compile ...): it then uses the firmware's address patching. "
+                "XDNAC_ALLOW_ABS_ADDR=1 loads it anyway.")
         self.handle = lib.xdnac_graph_create(
             os.path.join(pkg_dir, "model.pdi").encode(), os.path.join(pkg_dir, "weights.bin").encode(),
             os.path.join(pkg_dir, "txns.bin").encode(), self.prog["tile_m"], self.prog["tile_n"],
@@ -221,10 +229,10 @@ class XdnacNpuRunner2:
         """Accumulated [pack, sync, npu, epi/other] ms per step since the last reset."""
         n = len(self.steps)
         buf = (ctypes.c_double * (n * 4))()
-        got = self.lib.xdnac_graph_op_prof(buf, n * 4)
+        got = self.lib.xdnac_graph_op_prof(self.handle, buf, n * 4)
         arr = np.array(buf[:]).reshape(-1, 4) if got == n * 4 else np.zeros((n, 4))
         if reset:
-            self.lib.xdnac_graph_op_prof_reset()
+            self.lib.xdnac_graph_op_prof_reset(self.handle)
         return arr
 
     def run_npu_only(self, x_nhwc_f32: np.ndarray) -> Tuple[Dict[str, np.ndarray], Dict[str, float]]:

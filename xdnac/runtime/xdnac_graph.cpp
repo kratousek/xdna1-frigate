@@ -134,8 +134,6 @@ struct GraphOp {
 
 }  // namespace
 
-static std::vector<double> g_prof;
-
 struct XdnacGraphStats {
   double total_ms;
   double npu_ioctl_ms;
@@ -163,6 +161,7 @@ struct XoYolo {
 
 struct XdnacGraphRunner {
   std::unique_ptr<XoYolo> yolo;
+  std::vector<double> prof;            // per step: accumulated [pack, sync, npu, epilog/other] ms
   XdnacDevice* dev = nullptr;
   XdnacBuffer* wt_bo = nullptr;
   XdnacBuffer* tile_a_bo = nullptr;
@@ -197,6 +196,12 @@ struct XdnacGraphRunner {
   }
 };
 
+// Debug switches (environment): on only when set to "1".
+static bool env_on(const char* name) {
+  const char* v = std::getenv(name);
+  return v != nullptr && std::strcmp(v, "1") == 0;
+}
+
 // ---- [xopt] tensors in the act BO ---------------------------------------------------------------------------------
 // Byte ranges of the act BO that hold the tensor (1 range, or 2 for the split layout).
 static int xo_spans(const TensorInfo& t, size_t* lo, size_t* len) {
@@ -220,7 +225,7 @@ static int xo_spans(const TensorInfo& t, size_t* lo, size_t* len) {
 
 // Cache-line flush of a range of the act BO (same effect as bo::sync, but clflushopt is not serializing).
 static inline void xo_flush(XdnacGraphRunner* g, size_t lo, size_t len) {
-  static const int no_flush = std::getenv("XO_NOFLUSH") ? 1 : 0;   // experiment: is the NPU's DMA cache-coherent?
+  static const int no_flush = env_on("XO_NOFLUSH") ? 1 : 0;   // experiment: is the NPU's DMA cache-coherent?
   if (no_flush) return;
   const char* p = reinterpret_cast<const char*>(g->act_ptr) + lo;
   const char* e = p + len;
@@ -280,7 +285,7 @@ static XoT xo_acc(XdnacGraphRunner* g, int32_t id, int32_t ch_lo = 0, int32_t ch
 // Flush exactly the cache lines that hold the channels of view `v` in the pixels x0 .. x0 + nx of the rows
 // y0 .. y0 + ny (the whole-tensor flush also walks the padding and the other channels of a shared record).
 static void xo_flush_v(const XoT& v, int32_t y0 = 0, int32_t ny = -1, int32_t x0 = 0, int32_t nx = -1) {
-  static const int no_flush = std::getenv("XO_NOFLUSH") ? 1 : 0;
+  static const int no_flush = env_on("XO_NOFLUSH") ? 1 : 0;
   if (no_flush || !v.bo) return;
   if (ny < 0) ny = v.h;
   if (nx < 0) nx = v.w;
@@ -303,7 +308,7 @@ static void xo_flush_v(const XoT& v, int32_t y0 = 0, int32_t ny = -1, int32_t x0
 // aligned addresses; the lines must have been dropped from the cache before - xo_flush_v - so that the data goes
 // straight to memory, where the device reads it, and no flush is needed afterwards.)
 static inline bool xo_nt_ok(const XoT& v, size_t al) {
-  static const int no_nt = std::getenv("XO_NONT") ? 1 : 0;
+  static const int no_nt = env_on("XO_NONT") ? 1 : 0;
   if (no_nt || !v.bo || (static_cast<size_t>(v.ps) * 2) % al || (v.pitch * 2) % al) return false;
   if (reinterpret_cast<uintptr_t>(v.e0) % al) return false;
   return !v.split || reinterpret_cast<uintptr_t>(v.o0) % al == 0;
@@ -566,8 +571,10 @@ static bool xo_move_fast(XdnacGraphRunner* g, const GraphOp& op) {
 // from "vertical im2col" records: slot (r, x + 1) holds, for the output row y0 = first + r * step, the pixels
 // (2*y0 - 1 + kh, x) for kh = 0..2 at the int16 offsets 4 * kh (rows outside the image are never written = zero).
 // The DMA reads three neighbouring slots per output pixel, two slots apart. Only the CPU writes these records.
+// Each kh takes 4 int16: the image channels (at most 4, the compiler guarantees it) and zero padding (weight 0).
 static void xo_stem(XdnacGraphRunner* g, const GraphOp& op) {
   const TensorInfo& t = g->tensors[op.in_ids[0]];
+  const size_t px_bytes = static_cast<size_t>(std::min<int32_t>(t.c, 4)) * sizeof(int16_t);
   const int16_t* src = reinterpret_cast<const int16_t*>(g->act_arena.data() + t.arena_offset);
   const int32_t pv = op.stem_pv;
   for (size_t k = 0; k + 4 < op.stem_pass.size(); k += 5) {
@@ -584,7 +591,7 @@ static void xo_stem(XdnacGraphRunner* g, const GraphOp& op) {
         if (y < 0 || y >= t.h) continue;
         const int16_t* sp = src + static_cast<size_t>(y) * t.w * t.c;
         int16_t* d = v + static_cast<size_t>(r) * pitch + pv + 4 * kh;
-        for (int32_t x = 0; x < t.w; ++x, sp += t.c, d += pv) memcpy(d, sp, 8);   // 4 int16 (the 4th has weight 0)
+        for (int32_t x = 0; x < t.w; ++x, sp += t.c, d += pv) memcpy(d, sp, px_bytes);
       }
     }
     xo_flush(g, v_off & ~static_cast<size_t>(63), ((static_cast<size_t>(rows) * pitch * 2 + (v_off & 63) + 63) & ~static_cast<size_t>(63)));
@@ -1030,7 +1037,8 @@ int xdnac_graph_execute(XdnacGraphRunner* g, XdnacGraphStats* out_stats) {
   int16_t* const tile_a_ptr = g->tile_a_ptr;
   const int16_t* const tile_c_i16_ptr = g->tile_c_i16_ptr;
 
-  if (g_prof.size() != g->ops.size() * 4) g_prof.assign(g->ops.size() * 4, 0.0);
+  std::vector<double>& prof = g->prof;
+  if (prof.size() != g->ops.size() * 4) prof.assign(g->ops.size() * 4, 0.0);
   for (const auto& op : g->ops) {
     const size_t op_i = static_cast<size_t>(&op - g->ops.data());
     if (op.kind == OP_SEG) {
@@ -1038,7 +1046,7 @@ int xdnac_graph_execute(XdnacGraphRunner* g, XdnacGraphStats* out_stats) {
       int rc = xdnac_run_txn(g->dev, op.seg_cmd, 10000);
       if (rc != 0) return rc;
       double d_ = ms_since(tn0, clk::now());
-      npu_ms += d_; g_prof[op_i * 4 + 2] += d_;
+      npu_ms += d_; prof[op_i * 4 + 2] += d_;
       chunks_run += 1;
       tiles_run += op.seg_tiles;
       continue;
@@ -1047,11 +1055,11 @@ int xdnac_graph_execute(XdnacGraphRunner* g, XdnacGraphStats* out_stats) {
       auto tp0 = clk::now();
       xo_stem(g, op);
       double d_ = ms_since(tp0, clk::now());
-      pack_ms += d_; g_prof[op_i * 4 + 0] += d_;
+      pack_ms += d_; prof[op_i * 4 + 0] += d_;
       continue;
     }
     if (op.kind != OP_CONV2D && op.kind != OP_CONCAT) {
-      static const int no_fast = std::getenv("XO_NOFAST") ? 1 : 0;
+      static const int no_fast = env_on("XO_NOFAST") ? 1 : 0;
       auto to0 = clk::now();
       bool done = false;
       if (no_fast) done = false;
@@ -1060,7 +1068,7 @@ int xdnac_graph_execute(XdnacGraphRunner* g, XdnacGraphStats* out_stats) {
       else done = xo_move_fast(g, op);
       if (done) {
         double d_ = ms_since(to0, clk::now());
-        other_ms += d_; g_prof[op_i * 4 + 3] += d_;
+        other_ms += d_; prof[op_i * 4 + 3] += d_;
         continue;
       }
     }
@@ -1068,15 +1076,15 @@ int xdnac_graph_execute(XdnacGraphRunner* g, XdnacGraphStats* out_stats) {
       auto tg0 = clk::now();
       for (int32_t id : op.in_ids) xo_gather(g, id);
       double d_ = ms_since(tg0, clk::now());
-      if (op.kind == OP_CONV2D) { pack_ms += d_; g_prof[op_i * 4 + 0] += d_; }
-      else { other_ms += d_; g_prof[op_i * 4 + 3] += d_; }
+      if (op.kind == OP_CONV2D) { pack_ms += d_; prof[op_i * 4 + 0] += d_; }
+      else { other_ms += d_; prof[op_i * 4 + 3] += d_; }
     }
     if (op.kind == OP_COPY) {
       auto to0 = clk::now();
       const TensorInfo& it = g->tensors[op.in_ids[0]];
       xo_scatter(g, op.out_id, reinterpret_cast<const int16_t*>(g->act_arena.data() + it.arena_offset), it.c, op.copy_ch);
       double d_ = ms_since(to0, clk::now());
-      other_ms += d_; g_prof[op_i * 4 + 3] += d_;
+      other_ms += d_; prof[op_i * 4 + 3] += d_;
       continue;
     }
     if (op.kind == OP_CONV2D) {
@@ -1190,14 +1198,14 @@ int xdnac_graph_execute(XdnacGraphRunner* g, XdnacGraphStats* out_stats) {
       }
 
       auto tp1 = clk::now();
-      pack_ms += ms_since(tp0, tp1); g_prof[op_i * 4 + 0] += ms_since(tp0, tp1);
+      pack_ms += ms_since(tp0, tp1); prof[op_i * 4 + 0] += ms_since(tp0, tp1);
 
       // 2. Sync input BO H2D ONCE per layer!
       if (sync_a_bytes > 0) {
         xdnac_bo_sync_h2d(g->tile_a_bo, 0, sync_a_bytes);
       }
       auto ts1 = clk::now();
-      sync_ms += ms_since(tp1, ts1); g_prof[op_i * 4 + 1] += ms_since(tp1, ts1);
+      sync_ms += ms_since(tp1, ts1); prof[op_i * 4 + 1] += ms_since(tp1, ts1);
 
       // 3. Execute all ERT TXN chunks for this layer
       const int32_t wp = op.iw + 2;
@@ -1208,7 +1216,7 @@ int xdnac_graph_execute(XdnacGraphRunner* g, XdnacGraphStats* out_stats) {
         int rc = xdnac_run_txn(g->dev, ch.cmd, 10000);
         if (rc != 0) return rc;
         auto tn1 = clk::now();
-        npu_ms += ms_since(tn0, tn1); g_prof[op_i * 4 + 2] += ms_since(tn0, tn1);
+        npu_ms += ms_since(tn0, tn1); prof[op_i * 4 + 2] += ms_since(tn0, tn1);
         chunks_run += 1;
         tiles_run += ch.num_c_slots;
 
@@ -1216,7 +1224,7 @@ int xdnac_graph_execute(XdnacGraphRunner* g, XdnacGraphStats* out_stats) {
         size_t c_bytes = static_cast<size_t>(ch.num_c_slots) * tile_c_elems * sizeof(int16_t);
         xdnac_bo_sync_d2h(g->tile_c_bo, 0, c_bytes);
         auto ts2 = clk::now();
-        sync_ms += ms_since(tn1, ts2); g_prof[op_i * 4 + 1] += ms_since(tn1, ts2);
+        sync_ms += ms_since(tn1, ts2); prof[op_i * 4 + 1] += ms_since(tn1, ts2);
 
         // 5. ZERO CPU MATH! Pure contiguous int16 unpack into act_arena
         const int32_t n_u = static_cast<int32_t>(ch.units.size());
@@ -1278,13 +1286,13 @@ int xdnac_graph_execute(XdnacGraphRunner* g, XdnacGraphStats* out_stats) {
           }
         }
         auto te1 = clk::now();
-        epi_ms += ms_since(ts2, te1); g_prof[op_i * 4 + 3] += ms_since(ts2, te1);
+        epi_ms += ms_since(ts2, te1); prof[op_i * 4 + 3] += ms_since(ts2, te1);
       }
       {
         auto tc0 = clk::now();
         xo_scatter(g, op.out_id, out_ptr, op.co, 0);
         double d_ = ms_since(tc0, clk::now());
-        epi_ms += d_; g_prof[op_i * 4 + 3] += d_;
+        epi_ms += d_; prof[op_i * 4 + 3] += d_;
       }
     } else {
       auto to0 = clk::now();
@@ -1401,7 +1409,7 @@ int xdnac_graph_execute(XdnacGraphRunner* g, XdnacGraphStats* out_stats) {
         }
       }
       xo_scatter(g, op.out_id, out_ptr, out_t.c, 0);
-      { double d_ = ms_since(to0, clk::now()); other_ms += d_; g_prof[op_i * 4 + 3] += d_; }
+      { double d_ = ms_since(to0, clk::now()); other_ms += d_; prof[op_i * 4 + 3] += d_; }
     }
   }
 
@@ -1419,13 +1427,13 @@ int xdnac_graph_execute(XdnacGraphRunner* g, XdnacGraphStats* out_stats) {
   return 0;
 }
 
-int xdnac_graph_op_prof(double* out, int max_vals) {
-  int n = static_cast<int>(g_prof.size());
+int xdnac_graph_op_prof(XdnacGraphRunner* g, double* out, int max_vals) {
+  int n = static_cast<int>(g->prof.size());
   if (n > max_vals) n = max_vals;
-  for (int i = 0; i < n; ++i) out[i] = g_prof[i];
-  return static_cast<int>(g_prof.size());
+  for (int i = 0; i < n; ++i) out[i] = g->prof[i];
+  return static_cast<int>(g->prof.size());
 }
 
-void xdnac_graph_op_prof_reset() { std::fill(g_prof.begin(), g_prof.end(), 0.0); }
+void xdnac_graph_op_prof_reset(XdnacGraphRunner* g) { std::fill(g->prof.begin(), g->prof.end(), 0.0); }
 
 }  // extern "C"

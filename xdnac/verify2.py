@@ -22,6 +22,7 @@ import numpy as np
 import onnxruntime as ort
 
 from .codegen2 import compile_to_xdnapkg2
+from .device import address_mode
 from .frontend import compile_onnx_to_xdna_ir
 from .quantizer import quantize_graph
 from .ref_sim import XdnaRefSim
@@ -42,6 +43,8 @@ def main() -> None:
     ap.add_argument("--steps", action="store_true", help="print the per-step profile")
     ap.add_argument("--qrows", type=int, default=3, help="q pixels per tile row: bit 0 = 1x1, bit 1 = 3x3 convolutions")
     ap.add_argument("--group", type=int, default=3, help="run groups: independent runs queued per wait (1 = off)")
+    ap.add_argument("--address-mode", choices=("auto", "abs", "patch"), default="auto",
+                    help="DMA addresses in the control code, as for xdnac.compile (auto = abs on tested firmware)")
     args = ap.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
     ok_all = True
@@ -57,8 +60,10 @@ def main() -> None:
         g, w = compile_onnx_to_xdna_ir(onnx_path, ir_dir, model_name=mname)
         gq, wq = quantize_graph(g, w, precision="w8a16", calib_inputs_nhwc=[a for _, a in imgs[:8]])
         pkg = os.path.join(args.out_dir, f"{mname}.xdnapkg")
-        print(f"\n=== {mname} ===")
-        compile_to_xdnapkg2(gq, wq, pkg, direct=True, share=not args.no_share, qrows=args.qrows, group=args.group)
+        mode = address_mode(args.address_mode)
+        print(f"\n=== {mname} (addresses: {mode}) ===")
+        compile_to_xdnapkg2(gq, wq, pkg, direct=True, share=not args.no_share, qrows=args.qrows, group=args.group,
+                            abs_addr=(mode == "abs"))
         r = XdnacNpuRunner2(pkg)
         ops, tens, xo = r.prog["ops"], r.prog["tensors"], r.xo
 

@@ -87,4 +87,7 @@ Running the detector in Docker has not been tested; it would need the same devic
   `--fallback-model`.
 - Latency much higher than in the README: another process is using the NPU, or the CPU is busy; check with
   `python3 -m xdnac.verify2` while Frigate is stopped.
+- `... was compiled with absolute DMA addresses, which are verified only on the tested NPU firmware ...`: the NPU
+  firmware changed, or the package was compiled on another machine. Compile the packages again on this machine (the
+  compiler then uses the firmware's address patching) and run `python3 -m xdnac.verify2`.
 - After driver, firmware or kernel updates run `python3 -m xdnac.verify2` again.

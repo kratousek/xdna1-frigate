@@ -1,7 +1,8 @@
 # Testing
 
 Run these after installing, after changing the calibration images or the model, and after kernel, driver or NPU
-firmware updates. Only one process should use the NPU during the latency measurements.
+firmware updates (compile the packages again first: the compiler chooses the address mode by the firmware, see
+[HOW_IT_WORKS.md](HOW_IT_WORKS.md)). Only one process should use the NPU during the latency measurements.
 
 ## 1. The system: `scripts/check_system.sh`
 
@@ -26,17 +27,21 @@ It compiles the model (the first 8 images of `--images-dir` calibrate it), write
 | `[DETECTIONS]` | the detections against the FP32 model in ONNX Runtime (confidence 0.25) | F1 >= 95 %, mean IoU >= 0.95 |
 | `[LATENCY]` | median time per frame over `--iters` runs (default 20), split into NPU and CPU parts | - |
 
+`--address-mode patch` checks the package variant that other firmware versions get (the default, `auto`, uses absolute
+addresses on the tested firmware).
+
 The exit code is 0 only if everything passed. An example (yolov9-s-320 on a Ryzen 7 8845HS; this run shared the NPU
 with a running detector service, hence 46 ms instead of about 10 ms):
 
 ```
+=== yolov9-s-320 (addresses: abs) ===
 [BIT-EXACT] tensors differing from xdna-ref-sim: 0 of 242 | graph outputs identical -> PASS
 [FAST I/O] runtime input quantization + NCHW float outputs identical to the numpy path: True
 [FAST TAIL] state on | max difference from the ONNX Runtime tail on 10 images: box 1.22e-04 px, score 1.32e-07
 [STRESS image 1] tensors differing: 0 of 242
 [STRESS image 2] tensors differing: 0 of 242
 [DETECTIONS 10 images, NPU vs FP32 ONNX Runtime] TP=44 FP=1 FN=0 | F1=98.9% | MeanIoU=0.989
-[LATENCY 20 runs] end-to-end 45.84 ms (21.8 FPS) | graph 45.33 | NPU 44.12 | sync 0.00 | pack 0.13 | unpack 0.00 | cpu-ops 1.05 | tail 0.51 | ioctls 11 tiles 423
+[LATENCY 20 runs] end-to-end 46.00 ms (21.7 FPS) | graph 45.38 | NPU 43.95 | sync 0.00 | pack 0.30 | unpack 0.00 | cpu-ops 1.10 | tail 0.62 | ioctls 11 tiles 423
 >>> OVERALL: PASS <<<
 ```
 

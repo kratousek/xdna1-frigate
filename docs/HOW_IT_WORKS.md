@@ -38,6 +38,13 @@ convolutions form *segments* that are submitted to the NPU together; independent
 behind one wait. For yolov9-s-320: 185 convolutions in 11 segments, all 42 additions fused into convolutions,
 concatenations and slices handled by the memory layout. `program.json` describes the buffers and the steps.
 
+The DMA descriptors need the addresses of the buffers. With *absolute addresses* (the default on the tested NPU
+firmware) the runtime writes them into the control code once, when it loads the package, and up to three independent
+runs are queued behind one wait. With *address patching* (the default on any other firmware) the firmware fills them in
+at every run and every run waits for the previous one. Absolute addresses depend on the address offset the firmware
+applies, which was measured on firmware 1.5.2.380 only; `xdnac.compile --address-mode` chooses, `xdnac/device.py`
+decides the default, and the runtime refuses a package with absolute addresses on other firmware.
+
 ## Runtime (`xdnac/runtime/*.cpp`, `runtime_npu2.py`)
 
 Opens the NPU through the `amdxdna` driver (the bundled shim in `third_party/amdxdna-shim`), loads the engine once,

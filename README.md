@@ -94,7 +94,9 @@ python3 -m xdnac.zmq_check --endpoint tcp://127.0.0.1:5555 --model yolov9-s-320.
   families (YOLOv8, YOLO-NAS, D-FINE, …) are not supported. `xdnac.verify2` tells you whether a model works.
 - Batch size 1; one model per detector process (a request for another model switches the loaded package).
 - The NPU engine and the runtime were checked bit for bit against the reference simulator on one machine with one
-  firmware version. Another firmware may behave differently: run `xdnac.verify2` after firmware or kernel updates.
+  firmware version (1.5.2.380). On other firmware the compiler lets the firmware patch the DMA addresses instead of
+  using absolute ones (a little slower), and packages compiled with absolute addresses refuse to load. Another firmware
+  may behave differently: after firmware or kernel updates compile the packages again and run `xdnac.verify2`.
 - A bug in the engine or the runtime can leave the NPU unresponsive until a reboot. Watch `dmesg` for `amdxdna`
   errors while testing.
 

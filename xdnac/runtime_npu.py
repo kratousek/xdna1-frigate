@@ -1,54 +1,11 @@
-"""ctypes bindings of the XDNA1 NPU runtime library (runtime/libxdnac_rt.so) and the device check."""
+"""ctypes bindings of the XDNA1 NPU runtime library (runtime/libxdnac_rt.so)."""
 from __future__ import annotations
 
 import ctypes
 import os
-import sys
 from typing import Optional
 
-# The engine (xdnac/pdi_lib) is built for the first-generation XDNA NPU only: AIE2, 4 columns ("npu1"), as in the
-# Ryzen 7040 "Phoenix" and 8040 "Hawk Point" processors (PCI 1022:1502). XDNA2 (Ryzen AI 300, PCI 1022:17f0) differs.
-NPU1_PCI_IDS = {(0x1022, 0x1502)}
-TESTED_FIRMWARE = {"1.5.2.380"}
-
-
-def default_accel_device() -> str:
-    """The device the runtime opens: the first /dev/accel/accel* in name order (as the shim's default)."""
-    try:
-        names = sorted(n for n in os.listdir("/dev/accel") if n.startswith("accel"))
-    except OSError:
-        names = []
-    return os.path.join("/dev/accel", names[0] if names else "accel0")
-
-
-def check_npu_device() -> None:
-    """Refuse to start on anything but an XDNA1 NPU; warn about untested NPU firmware.
-    XDNAC_SKIP_DEVICE_CHECK=1 skips the check (at your own risk)."""
-    if os.environ.get("XDNAC_SKIP_DEVICE_CHECK") == "1":
-        return
-    dev = default_accel_device()
-    if not os.path.exists(dev):
-        raise RuntimeError(f"{dev} not found: is the amdxdna driver loaded and the device available here?")
-    sysdev = os.path.join("/sys/class/accel", os.path.basename(dev), "device")
-    try:
-        with open(os.path.join(sysdev, "vendor")) as f:
-            vendor = int(f.read(), 16)
-        with open(os.path.join(sysdev, "device")) as f:
-            device = int(f.read(), 16)
-    except (OSError, ValueError):
-        print(f"[xdnac] warning: cannot read the PCI id of {dev}; assuming an XDNA1 NPU", file=sys.stderr, flush=True)
-        return
-    if (vendor, device) not in NPU1_PCI_IDS:
-        raise RuntimeError(f"{dev} is PCI {vendor:04x}:{device:04x}, not an XDNA1 NPU (1022:1502). This engine runs only "
-                           "on the NPU of Ryzen 7040 / 8040 processors (Phoenix / Hawk Point).")
-    try:
-        with open(os.path.join(sysdev, "fw_version")) as f:
-            fw = f.read().strip()
-    except OSError:
-        fw = ""
-    if fw and fw not in TESTED_FIRMWARE:
-        print(f"[xdnac] warning: NPU firmware {fw} is untested (tested: {', '.join(sorted(TESTED_FIRMWARE))}); "
-              "run `python3 -m xdnac.verify2` to check that the results are still bit-exact", file=sys.stderr, flush=True)
+from .device import NPU1_PCI_IDS, TESTED_FIRMWARE, check_npu_device, default_accel_device  # noqa: F401
 
 
 class _GraphStats(ctypes.Structure):

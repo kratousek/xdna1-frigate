@@ -21,7 +21,8 @@ else
   esac
   FW=$(cat "$S/fw_version" 2>/dev/null)
   if [ "$ID" = "0x1022:0x1502" ] || [ "$ID" = ":" ]; then
-    if [ "$FW" = "1.5.2.380" ]; then ok "NPU firmware $FW (tested)"; else warn "NPU firmware ${FW:-unknown} (tested: 1.5.2.380) - check with xdnac.verify2"; fi
+    if [ "$FW" = "1.5.2.380" ]; then ok "NPU firmware $FW (tested; packages use absolute DMA addresses)"
+    else warn "NPU firmware ${FW:-unknown} (tested: 1.5.2.380): packages use the firmware's address patching; check with xdnac.verify2"; fi
   fi
   if [ -r "$DEV" ] && [ -w "$DEV" ]; then ok "$DEV is readable and writable"; else bad "no read/write access to $DEV (run as root, or add the user to the device's group, usually render)"; fi
 fi
