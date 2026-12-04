@@ -1,0 +1,13 @@
+.git
+.github
+venv
+.venv
+build
+models
+calib
+coco
+packages
+**/__pycache__
+**/*.pyc
+xdnac/runtime/*.so
+xdnac/runtime/*.so.new

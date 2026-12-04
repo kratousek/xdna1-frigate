@@ -1,0 +1,40 @@
+# XDNA1 detector for Frigate. Usage: README.md, "Run it". Start it with:
+#   export NPU_GID=$(stat -c %g /dev/accel/accel0)
+#   docker compose up -d
+services:
+  xdna1:
+    image: ghcr.io/kratousek/xdna1-frigate:latest
+    init: true
+    restart: unless-stopped
+    user: "10001:10001"
+    group_add:
+      - "${NPU_GID:?Set NPU_GID to the group id of /dev/accel/accel0}"
+    devices:
+      - /dev/accel/accel0:/dev/accel/accel0
+    environment:
+      XDNA1_MODEL: yolov9-m-320                 # uses ./models/yolov9-m-320.onnx
+      XDNA1_FRIGATE_URL: http://frigate:5000    # Frigate's API: calibration frames from your cameras
+    volumes:
+      - xdna1-data:/data                        # compiled model and calibration frames; keep it
+      - ./models:/models:ro                     # directory with the ONNX file
+    networks:
+      - xdna1-net
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+
+volumes:
+  xdna1-data:
+    name: xdna1-frigate-data
+
+networks:
+  xdna1-net:
+    name: xdna1-frigate-net

@@ -84,8 +84,9 @@ lxc.prlimit.memlock: unlimited
 `amdxdna` driver and the NPU firmware, the container only the Python packages and the runtime library (build it on any
 x86-64 Linux with a compatible glibc, or install g++ in the container).
 
-Running the detector in Docker has not been tested; it would need the same device and limit
-(`--device /dev/accel/accel0 --ulimit memlock=-1`).
+For Docker, use the image `ghcr.io/kratousek/xdna1-frigate` as described in the README ("Run it"). It needs the
+same device and limit (`devices: /dev/accel/accel0`, `ulimits: memlock: -1`); in an LXC container Docker also needs
+`features: nesting=1,keyctl=1`.
 
 ## Troubleshooting
 

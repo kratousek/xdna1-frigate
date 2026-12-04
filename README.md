@@ -1,110 +1,230 @@
 # xdna1-frigate
 
-Object detection for [Frigate NVR](https://frigate.video) on the NPU of AMD Ryzen 7040 / 8040 processors
-("Phoenix" / "Hawk Point", the first-generation **XDNA** NPU, PCI id `1022:1502`).
+Run [Frigate](https://frigate.video) object detection on the NPU of AMD Ryzen 7040 / 8040 processors ("Phoenix" /
+"Hawk Point", the first-generation **XDNA** NPU). It puts the otherwise idle NPU to work on the detection model;
+decoding, motion and resizing still happen on your CPU/GPU as Frigate configures them.
 
-Frigate has no detector for this NPU, and AMD's Ryzen AI software does not support it on Linux. This project fills
-the gap with its own small toolchain:
+- Works with stock Frigate through its ZMQ detector
+- YOLOv9 ONNX models, the same files Frigate documents
+- Calibrates on frames from your own cameras, tests the compiled model bit for bit on the NPU, then caches it
+- No AMD SDK, no XRT: a small compiler and runtime of its own on the Linux `amdxdna` driver
 
-- a **compiler** (`xdnac`) that turns a YOLOv9 ONNX model into a package for the NPU (8-bit weights, 16-bit
-  activations), calibrated on a few of your own images;
-- a prebuilt **NPU engine** (`xdnac/pdi_lib`, built from the sources in `engine/`) that runs the network's
-  convolutions on 16 AI Engine cores of the NPU;
-- a C++ **runtime** that drives the NPU through the Linux `amdxdna` kernel driver (no XRT, no Ryzen AI SDK);
-- a **detector service** that speaks Frigate's ZMQ detector protocol, so Frigate uses it like any other detector;
-- a bit-exact **reference simulator** and test tools that check every tensor the NPU computes.
-
-> **Status: experimental.** It serves the detections of a home Frigate installation, but it has been tested on
-> **one machine only** (Ryzen 7 8845HS, NPU firmware 1.5.2.380, Linux 6.14). Read [Support](#support) before you
-> use it.
-
-**Setting it up:** `scripts/install.sh` does it in one go (see [Quick start](#quick-start)), and
-[docs/SETUP.md](docs/SETUP.md) walks you through the same steps by hand, from checking the NPU to detections in
-Frigate.
-
-## Results
-
-Measured on a Ryzen 7 8845HS in an LXC container (Proxmox VE, kernel 6.14.11, NPU firmware 1.5.2.380, 4 CPU threads),
-while the host ran its usual services.
-
-| Model | Latency, median | of which NPU | mAP FP32 (CPU) | mAP on the NPU | Detections vs FP32 (F1) |
-|---|---|---|---|---|---|
-| yolov9-s-320 | 10.4 ms | 9.6 ms | 41.30 | 41.22 | 97.0 % |
-| yolov9-m-320 | 16.2 ms | 15.2 ms | 47.09 | 47.48 | 98.4 % |
-| yolov9-s-640 | 28.0 ms | 24.1 ms | 50.87 | 50.97 | 97.3 % |
-
-- *Latency:* one frame, from the resized input image to the decoded network output (`xdnac.verify2`). With Frigate
-  (yolov9-m-320, about 22 requests per second) the detector reports a median of 18.6 ms per request.
-- *mAP:* COCO mAP@0.50:0.95 on the first 500 images of COCO val2017 (`xdnac.eval_coco`); FP32 = the same ONNX model
-  in ONNX Runtime on the CPU. *F1:* agreement of the detections with FP32 at confidence 0.25.
-- Only one process should use the NPU at a time: when two share it, both slow down a lot (45–50 ms per frame
-  instead of 10–18 ms).
+Tested on a Ryzen 7 8845HS with Frigate 0.18, Linux 6.14 and NPU firmware 1.5.2.380. XDNA2 NPUs (Ryzen AI 300 and
+newer) are not supported; for those see [frigate-xdna](https://github.com/mitchins/frigate-xdna). Status:
+experimental, a hobby project ([Support](#support)).
 
 ## Requirements
 
-- AMD Ryzen 7040 or 8040 series processor with the NPU enabled in the firmware setup (`lspci -nn` shows
-  `1022:1502`). The engine does **not** run on XDNA2 NPUs (Ryzen AI 300 and newer, `1022:17f0`); the runtime refuses
-  to start there.
-- Linux with the `amdxdna` driver (in the mainline kernel since 6.14) and the NPU firmware from linux-firmware
-  (`/lib/firmware/amdnpu/1502_00/`). Tested: Proxmox VE kernel 6.14.11, firmware 1.5.2.380.
-- Read/write access to `/dev/accel/accel0` and an unlimited locked-memory limit (the runtime locks its NPU buffers).
-- Python 3 with numpy, onnx, onnxruntime, opencv and pyzmq (tested with Python 3.14 on Ubuntu 26.04 and Python 3.13 on
-  Debian 13).
-- To build the runtime: g++ with C++17 and OpenMP, and the Linux UAPI headers (`linux-libc-dev`).
+- A Ryzen 7040 or 8040 series processor with the NPU enabled in the firmware setup: `lspci -nn | grep 1022:1502`
+  shows it.
+- Linux 6.14 or newer on the host, with the NPU firmware (`/lib/firmware/amdnpu/1502_00/`), so that
+  `/dev/accel/accel0` exists. If it is missing, fix the host first; a container can't provide it.
+- Docker Compose v2 (or Podman), and Frigate 0.17 or newer.
 
-## Quick start
+Linux 7.0 and newer load a newer NPU firmware if it is installed (`npu_7.sbin`, now 1.5.5.391), which has not been
+tested yet. The detector then uses its
+slower but firmware-independent addressing, and its test on the first start shows whether it works.
 
-On the machine with the NPU, as root (Debian / Ubuntu; elsewhere install python3 with venv, g++, git and curl first):
+## Run it
+
+Make a directory with this `compose.yaml` (also in [deploy/compose.yaml](deploy/compose.yaml)):
+
+```yaml
+services:
+  xdna1:
+    image: ghcr.io/kratousek/xdna1-frigate:latest
+    init: true
+    restart: unless-stopped
+    user: "10001:10001"
+    group_add:
+      - "${NPU_GID:?Set NPU_GID to the group id of /dev/accel/accel0}"
+    devices:
+      - /dev/accel/accel0:/dev/accel/accel0
+    environment:
+      XDNA1_MODEL: yolov9-m-320                 # uses ./models/yolov9-m-320.onnx
+      XDNA1_FRIGATE_URL: http://frigate:5000    # Frigate's API: calibration frames from your cameras
+    volumes:
+      - xdna1-data:/data                        # compiled model and calibration frames; keep it
+      - ./models:/models:ro                     # directory with the ONNX file
+    networks:
+      - xdna1-net
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+
+volumes:
+  xdna1-data:
+    name: xdna1-frigate-data
+
+networks:
+  xdna1-net:
+    name: xdna1-frigate-net
+```
+
+Keep the `memlock` block: the runtime fails without it.
+
+Put the model into `models/`. Either export it exactly as tested (downloads about 1 GB, takes a few minutes):
+
+```sh
+docker run --rm -v "$PWD/models:/out" python:3.11-slim sh -c "apt-get update -qq &&
+  apt-get install -y -qq --no-install-recommends git curl ca-certificates >/dev/null &&
+  pip install -q --root-user-action=ignore --disable-pip-version-check uv &&
+  git clone -q --depth 1 https://github.com/kratousek/xdna1-frigate.git /src &&
+  /src/scripts/export_yolov9.sh m 320 /out"
+```
+
+or use a YOLOv9 file you exported [as Frigate documents](https://docs.frigate.video/configuration/object_detectors/)
+(name it `yolov9-m-320.onnx` or set `XDNA1_MODEL` to its name).
+
+Start the detector, and let it reach Frigate's API now, without restarting Frigate (use your Frigate container's
+name if it is not `frigate`):
+
+```sh
+export NPU_GID=$(stat -c %g /dev/accel/accel0)
+docker compose up -d
+docker network connect xdna1-frigate-net frigate
+docker compose logs -f xdna1
+```
+
+On the first start it takes 8 frames from your cameras (now and, from the recordings, 6 to 18 hours ago, so that day
+and night are both there), compiles the model and tests it on the NPU. That takes about a minute. Wait for
+`serving yolov9-m-320 to Frigate` before you change Frigate's configuration: Frigate asks for the model only when it
+starts, and waits 30 seconds.
+
+## Point Frigate at it
+
+Put Frigate on the detector's network in Frigate's Compose file, so that it stays there:
+
+```yaml
+services:
+  frigate:
+    networks:
+      - xdna1-frigate-net
+
+networks:
+  xdna1-frigate-net:
+    external: true
+```
+
+Replace the `detectors:` and `model:` sections of Frigate's configuration with:
+
+```yaml
+detectors:
+  xdna1:
+    type: zmq
+    endpoint: tcp://xdna1:5555
+    request_timeout_ms: 500        # Frigate's default is 200 ms; a slower request makes Frigate reconnect
+
+model:
+  path: /config/model_cache/yolov9-m-320.onnx   # only the name is sent; the file need not exist in Frigate
+  model_type: yolo-generic
+  width: 320
+  height: 320
+  input_tensor: nhwc               # 8-bit pixels: a quarter of the data of nchw/float
+  input_dtype: int
+  labelmap_path: /labelmap/coco-80.txt
+```
+
+`width` and `height` must match the model (640 for yolov9-s-640). Remove other detectors: Frigate would share the work
+with them. Then recreate Frigate (`docker compose up -d` in its directory).
+
+**Frigate with `network_mode: host`** can't use the network or the name `xdna1`. Add `ports: ["127.0.0.1:5555:5555"]`
+to the detector, use `endpoint: tcp://127.0.0.1:5555`, and set `XDNA1_FRIGATE_URL` to `http://<host address>:5000`.
+Never expose port 5555 beyond a trusted host: it has no authentication.
+
+## Check it
+
+```sh
+docker compose logs -f xdna1
+```
+
+The log goes through:
+
+```text
+[xdna1] NPU /dev/accel/accel0: PCI 1022:1502, firmware 1.5.2.380
+[xdna1] taking 8 calibration frames from your cameras through http://frigate:5000
+[xdna1] model yolov9-m-320: compiling it and testing it on the NPU (about a minute; ...)
+[xdna1]   [BIT-EXACT] tensors differing from xdna-ref-sim: 0 of 198 | graph outputs identical -> PASS
+[xdna1]   >>> OVERALL: PASS <<<
+[xdna1] serving yolov9-m-320 to Frigate at tcp://0.0.0.0:5555
+[xdna-zmq] Handshake model_request='yolov9-m-320.onnx' -> {'model_available': True, 'model_loaded': True}
+[xdna-zmq] reqs=100 model=yolov9-m-320 median e2e=18.62 ms (NPU=15.41 ms)
+```
+
+Frigate's *System metrics* page then shows the detector `xdna1` at about 15–20 ms. Later starts reuse the compiled
+model and take a few seconds. It is compiled again when the model, the calibration frames, the image or the NPU firmware
+change. A line starting with `[xdna1] ERROR:` names the cause; the full test output is in the volume
+(`verify2-<model>.log`).
+
+To update: `docker compose pull && docker compose up -d`. If the update compiles the model again, Frigate gets no
+detections for about a minute and then reconnects by itself.
+
+## Which model?
+
+Measured on a Ryzen 7 8845HS (median latency per frame; mAP on 500 COCO val2017 images):
+
+| YOLOv9 | Latency | mAP on the NPU | mAP FP32 (CPU) | |
+|---|---:|---:|---:|---|
+| s-320 | 10.4 ms | 41.22 | 41.30 | fastest |
+| **m-320** | **16.2 ms** | **47.48** | **47.09** | **recommended** |
+| s-640 | 28.0 ms | 50.97 | 50.87 | small, distant objects |
+
+With Frigate, m-320 handles about 50 detection requests per second (18–19 ms each); s-320 about half as many again.
+The author's seven cameras ask for 15–50 per second, so at peak times m-320 runs at its limit. Only one process should
+use the NPU: two slow each other down to 45–50 ms per frame.
+Other YOLOv9 sizes and input sizes are untested; the test at the first start tells whether they work. Other model
+families are not supported. Details: [docs/MODELS.md](docs/MODELS.md), [docs/TESTING.md](docs/TESTING.md).
+
+## Without Docker
+
+On the NPU machine or in an LXC container (as root; Debian / Ubuntu):
 
 ```sh
 git clone https://github.com/kratousek/xdna1-frigate.git /opt/xdna1-frigate
 /opt/xdna1-frigate/scripts/install.sh --frigate http://<Frigate address>:5000
 ```
 
-`scripts/install.sh` checks the NPU, installs what is missing, exports yolov9-m-320, takes 8 calibration frames from
-your cameras through Frigate's API, compiles the model and tests it on the NPU, and starts the detector as the
-systemd service `xdna1-detector`. At the end it prints the `detectors:` and `model:` sections for Frigate's
-configuration. Options: `scripts/install.sh --help` (another model, your own images, port). The same steps by hand,
-with explanations: [docs/SETUP.md](docs/SETUP.md).
+It does the same as the image and installs the detector as the systemd service `xdna1-detector`; at the end it
+prints the Frigate configuration. [docs/SETUP.md](docs/SETUP.md) has the steps by hand,
+[docs/FRIGATE.md](docs/FRIGATE.md) the Proxmox LXC settings. The Docker image also runs inside an unprivileged
+Proxmox LXC container: pass the NPU in as described there and enable `nesting=1,keyctl=1`.
 
-## Documentation
+## More
 
-- [docs/SETUP.md](docs/SETUP.md) – step by step from a fresh machine to detections in Frigate
-- [docs/MODELS.md](docs/MODELS.md) – getting the YOLOv9 models, which ones are tested, calibration images
-- [docs/TESTING.md](docs/TESTING.md) – what the tests check and how to run them (bit-exactness, detections, COCO mAP)
-- [docs/FRIGATE.md](docs/FRIGATE.md) – Frigate configuration, running the detector as a service, Proxmox LXC
-- [docs/BUILDING.md](docs/BUILDING.md) – building the runtime; rebuilding the NPU engine from source (advanced)
-- [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) – compiler, engine, runtime and reference simulator in brief
+- [docs/SETUP.md](docs/SETUP.md): installation by hand, step by step
+- [docs/FRIGATE.md](docs/FRIGATE.md): detector options, systemd service, Proxmox LXC, troubleshooting
+- [docs/MODELS.md](docs/MODELS.md): models, export, calibration images
+- [docs/TESTING.md](docs/TESTING.md): what the tests check (bit-exactness, detections, COCO mAP)
+- [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md): compiler, NPU engine, runtime and reference simulator
+- [docs/BUILDING.md](docs/BUILDING.md): building the runtime and the NPU engine
 
-## Repository layout
-
-| Path | Contents |
-|---|---|
-| `xdnac/` | Python package: compiler, quantizer, reference simulator, runtime bindings, tools |
-| `xdnac/runtime/` | C++ runtime (built into `libxdnac_rt.so` by `scripts/build_runtime.sh`) |
-| `xdnac/pdi_lib/` | the prebuilt NPU engine `xopt_v9` (reproducible from `engine/`, see docs/BUILDING.md) |
-| `engine/` | sources of the NPU engine: AI Engine microkernels, core-loop rewriter, device description |
-| `third_party/amdxdna-shim/` | user-space interface to the amdxdna driver, from iree-amd-aie (unmodified) |
-| `scripts/` | installer (`install.sh`), build, export and check scripts |
-| `deploy/` | example systemd unit and Frigate configuration |
+What is inside: a compiler (`xdnac`) that turns a YOLOv9 ONNX model into an NPU package (8-bit weights, 16-bit
+activations); a prebuilt NPU engine (`xdnac/pdi_lib`, sources in `engine/`) that runs the convolutions on the NPU's
+16 AI Engine cores; a C++ runtime that drives the NPU through the `amdxdna` kernel driver
+(`third_party/amdxdna-shim` from iree-amd-aie); a bit-exact reference simulator; and the detector service that speaks
+Frigate's ZMQ protocol. ONNX Runtime's telemetry is switched off (`ORT_DISABLE_TELEMETRY=1`).
 
 ## Limitations
 
-- Tested models: YOLOv9 s and m at 320×320 and s at 640×640. Other YOLOv9 sizes and resolutions may work; other model
-  families (YOLOv8, YOLO-NAS, D-FINE, …) are not supported. `xdnac.verify2` tells you whether a model works.
-- Batch size 1; one model per detector process (a request for another model switches the loaded package).
-- The NPU engine and the runtime were checked bit for bit against the reference simulator on one machine with one
-  firmware version (1.5.2.380). On other firmware the compiler lets the firmware patch the DMA addresses instead of
-  using absolute ones (a little slower), and packages compiled with absolute addresses refuse to load. Another firmware
-  may behave differently: after firmware or kernel updates compile the packages again and run `xdnac.verify2`.
-- A bug in the engine or the runtime can leave the NPU unresponsive until a reboot. Watch `dmesg` for `amdxdna`
-  errors while testing.
+- Batch size 1, one model per detector.
+- Checked bit for bit on one machine with one NPU firmware version (1.5.2.380). Another firmware may behave
+  differently: after firmware or kernel updates the model is compiled and tested again (the image does that by
+  itself; with `install.sh`, run it again).
+- A bug in the engine or the runtime can leave the NPU unresponsive until a reboot. `dmesg` shows `amdxdna` errors.
 
 ## Support
 
-This is a hobby project, provided as is and **without any warranty** (see the license). Questions and bug reports
-are welcome as GitHub issues, but there is no guarantee of an answer, a fix or further development. Please include
-the output of `scripts/check_system.sh` and of `python3 -m xdnac.verify2` in bug reports. Pull requests are welcome.
+A hobby project, provided as is and **without any warranty** (see the license). Questions and bug reports are welcome
+as GitHub issues, but there is no guarantee of an answer, a fix or further development. Please include the
+detector's log (with the test output) in bug reports. Pull requests are welcome.
 
 Do not use it where a missed detection could cause harm.
 
@@ -116,6 +236,8 @@ Do not use it where a missed detection could cause harm.
   See [third_party/amdxdna-shim/README.md](third_party/amdxdna-shim/README.md).
 - `engine/ukernels/zero_fill.cc` is derived from iree-amd-aie (Apache License 2.0 with LLVM exceptions). Third-party
   notices: [NOTICE](NOTICE).
+- The Docker image also contains Python and Python packages (numpy, ONNX, ONNX Runtime, OpenCV, pyzmq) under their own
+  licenses.
 - No models are included. YOLOv9 code and weights are GPL-3.0
   ([WongKinYiu/yolov9](https://github.com/WongKinYiu/yolov9)); `scripts/export_yolov9.sh` downloads them.
 
@@ -123,5 +245,6 @@ Do not use it where a missed detection could cause harm.
 
 Built on the open-source AMD NPU stack: the Linux `amdxdna` driver, [iree-amd-aie](https://github.com/nod-ai/iree-amd-aie),
 [Peano / llvm-aie](https://github.com/Xilinx/llvm-aie) and [mlir-aie](https://github.com/Xilinx/mlir-aie). Models:
-[YOLOv9](https://github.com/WongKinYiu/yolov9). Frigate's ZMQ detector interface makes external detectors like this one
-possible.
+[YOLOv9](https://github.com/WongKinYiu/yolov9). The layout of this README follows
+[frigate-xdna](https://github.com/mitchins/frigate-xdna), the Frigate detector for XDNA2 NPUs. Frigate's ZMQ
+detector interface makes external detectors like this one possible.

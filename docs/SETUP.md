@@ -13,7 +13,9 @@ You need:
 - about 3 GB of free disk space for exporting the model;
 - root access to the NPU machine. All commands below run as root (`sudo -i`).
 
-**The quick way:** `scripts/install.sh` does steps 1 to 6 by itself and prints the Frigate configuration of step 7:
+**With Docker**, follow the README ("Run it") instead: the image does all of this by itself.
+
+**The quick way without Docker:** `scripts/install.sh` does steps 1 to 6 by itself and prints the Frigate configuration of step 7:
 
 ```sh
 git clone https://github.com/kratousek/xdna1-frigate.git /opt/xdna1-frigate

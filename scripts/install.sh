@@ -205,7 +205,7 @@ RC=0
 venv/bin/python -m xdnac.verify2 --models-dir models --images-dir "$CALIB" --out-dir packages \
   --models "$MODEL.onnx" --stress 2 >"$VLOG" 2>&1 || RC=$?
 cat "$VLOG" >>"$LOG"
-grep -E '^\[(BIT-EXACT|DETECTIONS|LATENCY)' "$VLOG" | sed 's/^/  /' || true
+grep -E '^\[(BIT-EXACT|DETECTIONS|CONFIDENT|LATENCY)' "$VLOG" | sed 's/^/  /' || true
 if [ "$RC" != 0 ] || ! grep -q '>>> OVERALL: PASS <<<' "$VLOG"; then
   tail -n 25 "$VLOG" >&2
   [ "$WAS_ACTIVE" = 0 ] || systemctl start "$SVC_NAME"

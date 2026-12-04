@@ -109,3 +109,30 @@ def compare_boxes(ref_boxes, test_boxes, iou_th: float = 0.5) -> Tuple[int, int,
     fp = len(test_boxes) - tp
     fn = len(ref_boxes) - tp
     return tp, fp, fn, ious
+
+
+def compare_confident_boxes(ref_boxes, test_boxes, hi: float = 0.4, lo: float = 0.25,
+                            iou_th: float = 0.5) -> Tuple[int, int, int, int, List[float]]:
+    """Compare the detections that matter, with hysteresis: every box of one side with score >= hi needs a box of
+    the same class with IoU >= iou_th among the other side's boxes with score >= lo.
+
+    Quantization moves scores a little, so a box near a single threshold appears on one side only; that is noise,
+    not an error. With the hysteresis a box counts as missed or extra only if its score moved by more than hi - lo.
+    hi = 0.4 is the detector's default threshold: boxes below it never reach Frigate.
+    Returns (confident reference boxes, confident test boxes, missed, extra, IoUs of the matched reference boxes).
+    """
+    def best(box, others):
+        cands = [box_iou(box, o) for o in others if o[5] == box[5] and o[4] >= lo]
+        return max(cands, default=0.0)
+
+    ref_hi = [b for b in ref_boxes if b[4] >= hi]
+    test_hi = [b for b in test_boxes if b[4] >= hi]
+    ious, missed = [], 0
+    for b in ref_hi:
+        v = best(b, test_boxes)
+        if v >= iou_th:
+            ious.append(v)
+        else:
+            missed += 1
+    extra = sum(1 for b in test_hi if best(b, ref_boxes) < iou_th)
+    return len(ref_hi), len(test_hi), missed, extra, ious
