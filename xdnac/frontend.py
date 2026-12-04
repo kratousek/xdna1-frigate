@@ -29,6 +29,73 @@ def _get_attrs(node: onnx.NodeProto) -> Dict[str, object]:
     return out
 
 
+def _const_values(g: onnx.GraphProto) -> Dict[str, np.ndarray]:
+    vals = {init.name: numpy_helper.to_array(init) for init in g.initializer}
+    for n in g.node:
+        if n.op_type == "Constant":
+            attrs = _get_attrs(n)
+            if "value" in attrs:
+                vals[n.output[0]] = np.array(attrs["value"])
+    return vals
+
+
+def _slice_before_avgpool(model: onnx.ModelProto) -> int:
+    """AveragePool -> Slice (channels) becomes Slice (channels) -> AveragePool, for every slice of the pool's output.
+
+    The result is the same (the pool works on each channel by itself). YOLOv9-C and -E downsample with ADown: one
+    average pool, then half of its channels go to a 3x3 stride-2 convolution and half to a max pool. The NPU runs a
+    stride-2 convolution directly only when its input comes straight from a pool (which the CPU writes in the layout
+    the convolution needs); after the swap it does. Returns the number of pools that were split this way.
+    """
+    g = model.graph
+    consts = _const_values(g)
+    outputs = {o.name for o in g.output}
+    consumers: Dict[str, List[onnx.NodeProto]] = {}
+    for n in g.node:
+        for t in n.input:
+            if t:
+                consumers.setdefault(t, []).append(n)
+
+    def channel_slice(n: onnx.NodeProto) -> bool:
+        if n.op_type != "Slice" or len(n.input) < 4 or not n.input[3] or n.input[3] not in consts:
+            return False
+        if [int(v) for v in consts[n.input[3]].ravel()] not in ([1], [-3]):
+            return False
+        if len(n.input) > 4 and n.input[4]:
+            return n.input[4] in consts and [int(v) for v in consts[n.input[4]].ravel()] == [1]
+        return True
+
+    new_nodes: List[onnx.NodeProto] = []
+    dropped: Set[int] = set()
+    dead: Set[str] = set()
+    swaps = 0
+    for n in g.node:
+        if id(n) in dropped:
+            continue
+        users = consumers.get(n.output[0], []) if n.op_type == "AveragePool" else []
+        if users and n.output[0] not in outputs and all(channel_slice(u) for u in users):
+            for k, u in enumerate(users):
+                pre = f"{u.output[0]}__xdnac_in"
+                new_nodes.append(onnx.helper.make_node("Slice", [n.input[0], *u.input[1:]], [pre],
+                                                       name=f"{u.name or u.output[0]}__xdnac_before_pool"))
+                pool = onnx.helper.make_node("AveragePool", [pre], [u.output[0]],
+                                             name=f"{n.name or n.output[0]}__xdnac_{k}")
+                pool.attribute.extend(n.attribute)
+                new_nodes.append(pool)
+                dropped.add(id(u))
+            dead.add(n.output[0])
+            swaps += 1
+            continue
+        new_nodes.append(n)
+    if swaps:
+        del g.node[:]
+        g.node.extend(new_nodes)
+        keep = [vi for vi in g.value_info if vi.name not in dead]
+        del g.value_info[:]
+        g.value_info.extend(keep)
+    return swaps
+
+
 def _nchw_to_nhwc_shape(shape: List[int]) -> List[int]:
     if len(shape) == 4:
         return [shape[0], shape[2], shape[3], shape[1]]
@@ -70,7 +137,9 @@ def compile_onnx_to_xdna_ir(
     if model_name is None:
         model_name = os.path.splitext(os.path.basename(onnx_path))[0]
 
-    model = shape_inference.infer_shapes(onnx.load(onnx_path))
+    model = onnx.load(onnx_path)
+    pool_swaps = _slice_before_avgpool(model)
+    model = shape_inference.infer_shapes(model)
     g = model.graph
 
     # Collect known shapes (NCHW) and initializers / Constants
@@ -398,6 +467,8 @@ def compile_onnx_to_xdna_ir(
         "npu_node_coverage_pct": round(100.0 * raw_npu_count / max(1, total_non_const), 2),
         "weights_fp32_mb": round(sum(w.nbytes for w in weights.values()) / (1024 * 1024), 2),
         "weights_int8_mb": round(sum(w.size for k, w in weights.items() if k.startswith("w_")) / (1024 * 1024), 2),
+
+        "avgpool_slice_swaps": pool_swaps,
     }
 
     graph = XdnaGraph(

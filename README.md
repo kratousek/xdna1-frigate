@@ -175,11 +175,19 @@ Measured on a Ryzen 7 8845HS (median latency per frame; mAP on 500 COCO val2017 
 |---|---:|---:|---:|---|
 | s-320 | 10.4 ms | 41.22 | 41.30 | fastest |
 | **m-320** | **16.2 ms** | **47.48** | **47.09** | **recommended** |
+| c-320 | about 19 ms¹ | 49.48 | 49.60 | most accurate at 320 |
 | s-640 | 28.0 ms | 50.97 | 50.87 | small, distant objects |
 
-With Frigate, m-320 handles about 50 detection requests per second (18–19 ms each); s-320 about half as many again.
-The author's seven cameras ask for 15–50 per second, so at peak times m-320 runs at its limit. Only one process should
-use the NPU: two slow each other down to 45–50 ms per frame.
+¹ measured next to a running Frigate detector on the same NPU: 14–18 % slower than m-320 under the same conditions.
+
+With Frigate, m-320 handles about 50 detection requests per second (18–19 ms each), c-320 about 45, s-320 about half
+as many again as m-320. The author's seven cameras ask for 15–50 per second, so at peak times m-320 runs at its limit.
+Only one process should use the NPU: two slow each other down to 45–50 ms per frame.
+
+Power: a detection costs about 0.10 J with m-320 and 0.16 J with c-320 (the rise of the processor's package power,
+amdgpu `PPT`, while the NPU works flat out: +4.6 W at 48 detections per second with m-320). At the author's average of
+20 detections per second that is about 2 W.
+
 Other YOLOv9 sizes and input sizes are untested; the test at the first start tells whether they work. Other model
 families are not supported. Details: [docs/MODELS.md](docs/MODELS.md), [docs/TESTING.md](docs/TESTING.md).
 

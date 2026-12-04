@@ -941,6 +941,7 @@ def compile_to_xdnapkg2(graph: XdnaGraph, weights: Dict[str, np.ndarray], out_pk
                 s2_direct=len(s2_ops), stems=len(stem_ops), stem_q=[v["q"] for v in stem_plan.values()],
                 waits=0, group_sizes=[0, 0, 0, 0])
     stem_done = set()
+    legacy_names: List[str] = []
     conv_info: Dict[int, Dict[str, int]] = {}
     conv_facts: Dict[int, Dict[str, int]] = {}
 
@@ -980,7 +981,9 @@ def compile_to_xdnapkg2(graph: XdnaGraph, weights: Dict[str, np.ndarray], out_pk
                         steps.append({"k": "copy", "in": m, "out": ops[i]["out_id"], "ch": ch}); stat["copies"] += 1
                 else:
                     steps.append({"k": "op", "i": i})
-                    stat["legacy_convs"] += ops[i]["op_type"] == "CONV2D_NHWC"
+                    if ops[i]["op_type"] == "CONV2D_NHWC":
+                        stat["legacy_convs"] += 1
+                        legacy_names.append(ops[i].get("name") or str(i))
                 avail.add(ops[i]["out_id"]); remaining.remove(i); progress = True
         seg_chunks: List[bytes] = []
         seg_relocs: List[Tuple[int, int, int]] = []
@@ -1108,7 +1111,8 @@ def compile_to_xdnapkg2(graph: XdnaGraph, weights: Dict[str, np.ndarray], out_pk
         f.write(txn_blob)
     prog["weights_bytes"], prog["txns_bytes"] = len(wt_blob), len(txn_blob)
     if V6 and stat["legacy_convs"]:
-        raise RuntimeError("engine v6 runs direct convolutions only; %d would use the CPU-packed path" % stat["legacy_convs"])
+        raise RuntimeError("engine v6 runs direct convolutions only; %d would use the CPU-packed path: %s"
+                           % (stat["legacy_convs"], ", ".join(legacy_names[:8]) + (" ..." if len(legacy_names) > 8 else "")))
     stat["abs_addr"] = int(abs_addr)
     prog["xopt"] = {"act_bytes": act_bytes, "arena_bytes": acur, "tensors": x_tensors, "steps": steps, "stat": stat,
                     "nomat": sorted(f["dead"] for f in fuse.values()),

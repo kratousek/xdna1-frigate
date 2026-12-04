@@ -10,7 +10,8 @@ own documentation describes.
 | yolov9-s-320 | tested: bit-exact on the NPU, COCO mAP measured |
 | yolov9-m-320 | tested: bit-exact on the NPU, COCO mAP measured (the model the author runs with Frigate) |
 | yolov9-s-640 | tested: bit-exact on the NPU, COCO mAP measured |
-| other YOLOv9 sizes (t, c, e) and input sizes | untested; may compile and run, `xdnac.verify2` will tell |
+| yolov9-c-320 | tested: bit-exact on the NPU, COCO mAP measured (the most accurate one tested at 320) |
+| other YOLOv9 sizes (t, e) and input sizes | untested; may compile and run, `xdnac.verify2` will tell |
 | other model families | not supported |
 
 The model needs a fixed square input `[1, 3, S, S]` (S a multiple of 32) and the plain YOLOv9 output `[1, 84, N]`
@@ -22,6 +23,7 @@ The model needs a fixed square input `[1, 3, S, S]` (S a multiple of 32) and the
 scripts/export_yolov9.sh s 320          # -> models/yolov9-s-320.onnx
 scripts/export_yolov9.sh m 320          # -> models/yolov9-m-320.onnx
 scripts/export_yolov9.sh s 640          # -> models/yolov9-s-640.onnx
+scripts/export_yolov9.sh c 320          # -> models/yolov9-c-320.onnx
 ```
 
 The script needs `git`, `curl` and [uv](https://docs.astral.sh/uv/) (`pip install uv` in the venv is enough; uv
@@ -34,6 +36,7 @@ PyTorch 2.5.1, ONNX opset 12, onnx 1.18.0, onnxsim 0.8.1. It reproduces the test
 | yolov9-s-320.onnx | 28 643 952 | `f96b4e4fca1209e4b1fa4b204b444447183fd2837140f32fdda44cbaefde449a` |
 | yolov9-m-320.onnx | 80 084 076 | `083d7a7acd0a3dddcfa4f1103419bde11bcd4b3952cba1d5473ebe1c70649201` |
 | yolov9-s-640.onnx | 28 719 595 | `d0f7b564a332186844edb05c9e301337e410f37365f9eba63117f9d0cd724541` |
+| yolov9-c-320.onnx | 101 332 018 | `015a0badfee4da95e41b6ac405c742e61f6dad814b4c337d02ae5ea0cfa42e24` |
 
 ## Export with Frigate's Docker command
 
