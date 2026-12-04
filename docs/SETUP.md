@@ -13,6 +13,16 @@ You need:
 - about 3 GB of free disk space for exporting the model;
 - root access to the NPU machine. All commands below run as root (`sudo -i`).
 
+**The quick way:** `scripts/install.sh` does steps 1 to 6 by itself and prints the Frigate configuration of step 7:
+
+```sh
+git clone https://github.com/kratousek/xdna1-frigate.git /opt/xdna1-frigate
+/opt/xdna1-frigate/scripts/install.sh --frigate http://<Frigate address>:5000
+```
+
+`--help` lists its options. It writes details to `build/install.log` and can be run again. The rest of this guide
+does the same by hand and explains each step.
+
 ## 1. Check that the NPU is there
 
 ```sh
@@ -72,16 +82,15 @@ The compiler converts the network to 8-bit and 16-bit numbers. To choose their r
 the ones the detector will see. Frames from your own cameras work best, ideally by day and by night.
 
 ```sh
-mkdir -p calib
-# a current frame of each camera from Frigate's API (port 5000; replace the address and the camera names):
-for cam in front_door garden driveway; do
-  curl -o calib/$cam-day.jpg http://192.0.2.20:5000/api/$cam/latest.jpg
-done
+python3 -m xdnac.frigate_frames --frigate http://192.0.2.20:5000 --out-dir calib   # the address of Frigate
 ```
 
-Run it again in the evening with `-night.jpg` names until `calib/` holds at least 8 JPEG or PNG files. The
-compiler takes the first 8 files in name order. If Frigate's port 5000 is not reachable, any other way to save
-camera frames as JPEG works too. Even generic street photos give usable results.
+This takes frames from all enabled cameras through Frigate's API: the current view and, if Frigate keeps recordings,
+frames from 6, 12 and 18 hours ago, so that day and night are both there. It uses Frigate's port 5000, which has no
+login (port 8971 does not work here; in Docker, port 5000 must be published).
+
+Without Frigate's API, put at least 8 JPEG or PNG frames from your cameras into `calib/` yourself. The compiler
+takes the first 8 files in name order. Even generic street photos give usable results.
 
 ## 5. Compile the model and test it on the NPU
 

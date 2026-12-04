@@ -18,8 +18,9 @@ the gap with its own small toolchain:
 > **one machine only** (Ryzen 7 8845HS, NPU firmware 1.5.2.380, Linux 6.14). Read [Support](#support) before you
 > use it.
 
-**Setting it up:** [docs/SETUP.md](docs/SETUP.md) walks you through it step by step, from checking the NPU to
-detections in Frigate.
+**Setting it up:** `scripts/install.sh` does it in one go (see [Quick start](#quick-start)), and
+[docs/SETUP.md](docs/SETUP.md) walks you through the same steps by hand, from checking the NPU to detections in
+Frigate.
 
 ## Results
 
@@ -53,27 +54,18 @@ while the host ran its usual services.
 
 ## Quick start
 
-The short version of [docs/SETUP.md](docs/SETUP.md):
+On the machine with the NPU, as root (Debian / Ubuntu; elsewhere install python3 with venv, g++, git and curl first):
 
 ```sh
-sudo apt install python3-venv g++ git curl     # Debian / Ubuntu
-git clone https://github.com/kratousek/xdna1-frigate.git && cd xdna1-frigate
-python3 -m venv venv && . venv/bin/activate && pip install -r requirements.txt
-scripts/build_runtime.sh                      # builds xdnac/runtime/libxdnac_rt.so (about 10 s)
-scripts/check_system.sh                       # read-only check of the device, driver, limits and packages
-
-# 1. a model: see docs/MODELS.md (pip install uv; scripts/export_yolov9.sh s 320 -> models/yolov9-s-320.onnx)
-# 2. at least 8 calibration images in calib/, ideally frames from your own cameras
-# 3. compile (CPU only, seconds to a minute) and check it on the NPU (verify2 compiles it again, identically)
-python3 -m xdnac.compile models/yolov9-s-320.onnx --calib-dir calib --out-dir packages
-python3 -m xdnac.verify2 --models-dir models --images-dir calib --models yolov9-s-320.onnx --stress 2
-
-# 4. serve it to Frigate (see docs/FRIGATE.md for the Frigate configuration and a systemd unit)
-OMP_NUM_THREADS=4 python3 -m xdnac.frigate_zmq --pkg-dir packages --preload yolov9-s-320 --endpoint tcp://0.0.0.0:5555
-
-# 5. check the running detector without Frigate
-python3 -m xdnac.zmq_check --endpoint tcp://127.0.0.1:5555 --model yolov9-s-320.onnx --image calib/<an image>.jpg
+git clone https://github.com/kratousek/xdna1-frigate.git /opt/xdna1-frigate
+/opt/xdna1-frigate/scripts/install.sh --frigate http://<Frigate address>:5000
 ```
+
+`scripts/install.sh` checks the NPU, installs what is missing, exports yolov9-m-320, takes 8 calibration frames from
+your cameras through Frigate's API, compiles the model and tests it on the NPU, and starts the detector as the
+systemd service `xdna1-detector`. At the end it prints the `detectors:` and `model:` sections for Frigate's
+configuration. Options: `scripts/install.sh --help` (another model, your own images, port). The same steps by hand,
+with explanations: [docs/SETUP.md](docs/SETUP.md).
 
 ## Documentation
 
@@ -93,7 +85,7 @@ python3 -m xdnac.zmq_check --endpoint tcp://127.0.0.1:5555 --model yolov9-s-320.
 | `xdnac/pdi_lib/` | the prebuilt NPU engine `xopt_v9` (reproducible from `engine/`, see docs/BUILDING.md) |
 | `engine/` | sources of the NPU engine: AI Engine microkernels, core-loop rewriter, device description |
 | `third_party/amdxdna-shim/` | user-space interface to the amdxdna driver, from iree-amd-aie (unmodified) |
-| `scripts/` | build, export and check scripts |
+| `scripts/` | installer (`install.sh`), build, export and check scripts |
 | `deploy/` | example systemd unit and Frigate configuration |
 
 ## Limitations
