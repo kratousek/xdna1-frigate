@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Talk to a running detector (python3 -m xdnac.frigate_zmq) the way Frigate's ZMQ detector does, without Frigate:
 the model handshake, then a number of inferences on one image; prints the detections and the round-trip time.
 

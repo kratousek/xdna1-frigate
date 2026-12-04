@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
 # Build the runtime library xdnac/runtime/libxdnac_rt.so (C++17, OpenMP, AVX2) from xdnac/runtime and the bundled
 # amdxdna user-space shim (third_party/amdxdna-shim).
 # Needs: g++ (C++17), OpenMP (libgomp, part of g++), the Linux UAPI headers (Debian/Ubuntu: linux-libc-dev).

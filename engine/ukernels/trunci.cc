@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // [xopt] On-chip epilog, stage 2, engine v9 (v8 + table-free SiLU): activation / clamp, ROW MASK, fused ADD.
 //
 // Direct-DMA convolutions address the activation tensors by a flat pixel index over the padded layout

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """xdna-ref-sim: Bit-Exact Golden Reference Emulator for XDNA-IR (FP32, BF16, W8A16, W8A8 INT8)."""
 from __future__ import annotations
 

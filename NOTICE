@@ -1,4 +1,6 @@
 xdna1-frigate
+Copyright 2026 The xdna1-frigate authors
+
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 This product includes third-party software:
@@ -9,6 +11,11 @@ This product includes third-party software:
   licensed under the Apache License v2.0 with LLVM Exceptions (LICENSE.iree-amd-aie); amdxdna_accel.h is
   GPL-2.0 WITH Linux-syscall-note (LICENSE.GPL-2.0), ert.h is dual-licensed Apache-2.0 / GPL-2.0.
   See third_party/amdxdna-shim/README.md.
+
+- engine/ukernels/zero_fill.cc is derived from iree-amd-aie
+  (compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/uKernels/npu4/peano/zero_fill.cc),
+  Copyright 2025 The IREE Authors, licensed under the Apache License v2.0 with LLVM Exceptions
+  (third_party/amdxdna-shim/LICENSE.iree-amd-aie).
 
 - engine/dev/stock_256x128x128.mlir is output of the iree-amd-aie compiler, and the engine in xdnac/pdi_lib is built
   with iree-amd-aie, bootgen (part of iree-amd-aie) and Peano / llvm-aie (https://github.com/Xilinx/llvm-aie).

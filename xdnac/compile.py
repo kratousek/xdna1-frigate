@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Compile YOLO ONNX models into packages for the XDNA1 NPU (engine xopt_v9). Runs on the CPU only.
 
     python3 -m xdnac.compile models/yolov9-s-320.onnx [more.onnx ...] --calib-dir calib --out-dir packages

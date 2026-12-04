@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """[xopt] Device description (aie.device MLIR) of a private engine = the stock iree-amd-aie one + edits.
 
 The stock description (dev/stock_256x128x128.mlir) is the final aie.device op of the 256x128x128 W8A16 tile engine,

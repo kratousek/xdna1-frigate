@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
 # Read-only check of the machine (or container) before the first run. Usage: scripts/check_system.sh
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 FAIL=0

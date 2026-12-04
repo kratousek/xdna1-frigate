@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The NPU of this machine: device node, PCI id and firmware version, read from sysfs without opening the device."""
 from __future__ import annotations
 

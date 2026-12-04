@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """[xopt] SiLU without a table (engine v9): 32-lane vector arithmetic instead of 2048 scalar table reads per tile.
 
     SiLU(x) = x * sigmoid(x) = relu(x) - d(|x|),      d(a) = a / (1 + e^a)

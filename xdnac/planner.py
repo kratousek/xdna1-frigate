@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Phase 3: Whole-Graph SRAM Planner, Line-Buffered Fusion, 3-Level Tiler & Memory Allocator for XDNA1."""
 from __future__ import annotations
 

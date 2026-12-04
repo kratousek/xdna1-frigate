@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Phase 4.2+: Whole-Graph Dynamic-K 1-PDI Codegen for AMD XDNA1 (npu1_4col).
 
 Implements three optimizations:

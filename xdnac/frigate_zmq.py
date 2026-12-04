@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Frigate 0.17/0.18 ZMQ detector sidecar on the AMD XDNA1 NPU (Ryzen 7040/8040 "Phoenix"/"Hawk Point").
 
 Implements the exact protocol of Frigate's `frigate/detectors/plugins/zmq_ipc.py`:

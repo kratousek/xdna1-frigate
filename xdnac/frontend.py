@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """ONNX -> XDNA-IR Frontend: NCHW->NHWC canonicalizer, Conv+BN/SiLU fusion & NPU/CPU partitioner."""
 from __future__ import annotations
 

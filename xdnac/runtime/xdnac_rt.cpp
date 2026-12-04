@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // xdnac_rt.cpp — Standalone Zero-Copy Direct-ioctl AMD XDNA1 (npu1_4col) Runtime
 // Compiles into libxdnac_rt.so with ZERO IREE runtime dependencies (links only shim_xdna).
 #include <cstdint>

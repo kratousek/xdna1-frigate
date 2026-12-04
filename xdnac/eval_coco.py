@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """COCO val2017 evaluation and stress benchmark of the XDNA1 NPU (engine xopt_v9) against FP32 ONNX Runtime.
 
     python3 -m xdnac.eval_coco --coco-dir coco --models-dir models --images-dir calib \

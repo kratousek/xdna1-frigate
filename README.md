@@ -114,6 +114,8 @@ Do not use it where a missed detection could cause harm.
 - `third_party/amdxdna-shim`: Apache License 2.0 (with LLVM exceptions) from
   [iree-amd-aie](https://github.com/nod-ai/iree-amd-aie); one kernel UAPI header is GPL-2.0 WITH Linux-syscall-note.
   See [third_party/amdxdna-shim/README.md](third_party/amdxdna-shim/README.md).
+- `engine/ukernels/zero_fill.cc` is derived from iree-amd-aie (Apache License 2.0 with LLVM exceptions). Third-party
+  notices: [NOTICE](NOTICE).
 - No models are included. YOLOv9 code and weights are GPL-3.0
   ([WongKinYiu/yolov9](https://github.com/WongKinYiu/yolov9)); `scripts/export_yolov9.sh` downloads them.
 

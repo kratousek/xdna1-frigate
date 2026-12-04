@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
 # ADVANCED - not needed to use the detector: the built engine ships in xdnac/pdi_lib.
 # Rebuilds the NPU engine xopt_v9 (xdnac/pdi_lib/xopt_v9.pdi + xopt_v9.npu_inst.txt) from engine/ and compares it
 # with the shipped one. See docs/BUILDING.md for the toolchain (an iree-amd-aie build with a small patch + Peano).

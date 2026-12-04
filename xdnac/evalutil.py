@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Helpers shared by the tools: model input size, image loading, YOLOv9 output decoding and detection matching."""
 from __future__ import annotations
 

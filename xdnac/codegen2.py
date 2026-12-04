@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """[xopt] Direct-DMA chained codegen on top of the base xdnac package.
 
 Idea: every activation tensor lives in ONE buffer object ("act BO") in a padded layout

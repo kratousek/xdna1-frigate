@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // xdnac_graph.cpp — High-Performance Zero-Copy Whole-Graph Dynamic-K 1-PDI Executor for AMD XDNA1 (npu1_4col)
 // Runs ALL Conv2D ops on /dev/accel/accel0 via 1 persistent Dynamic-K PDI:
 //   - Full layer K in a single tile invocation with in-band epilog parameters in weights.bin

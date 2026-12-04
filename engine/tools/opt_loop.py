@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Peano `opt` wrapper used by scripts/build_engine.sh: rewrites the core loop that iree-amd-aie generates for the
 tile engine (core loop "v8", used by engine xopt_v9), then runs the real Peano opt (XDNAC_PEANO_OPT).
 

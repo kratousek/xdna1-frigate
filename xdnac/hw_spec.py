@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Hardware specification and silicon-calibrated cost model for AMD XDNA1 (npu1_4col)."""
 from __future__ import annotations
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """ctypes bindings of the XDNA1 NPU runtime library (runtime/libxdnac_rt.so)."""
 from __future__ import annotations
 

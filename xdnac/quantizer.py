@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Static PTQ Quantizer for XDNA-IR: BF16, W8A16, and pure INT8 (W8A8) with exact AIE2 srs & SiLU LUT."""
 from __future__ import annotations
 

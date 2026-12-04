@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // [xopt] Engine v6 / v7 / v8 micro-kernels (Peano, AIE2 / npu1): W8A16 tile engine with a SLIDING WINDOW along the M axis.
 //
 // A chunk in the core (written by the core's S2MM DMA, 66 positions x 128 int16 per transfer):

@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
 # Export a YOLOv9 model to ONNX exactly the way the tested models were made: YOLOv9 repository commit 5b1ea9a,
 # PyTorch 2.5.1 (CPU), ONNX opset 12, onnx 1.18.0, onnxsim 0.8.1. For s-320, m-320 and s-640 this reproduces
 # the tested files byte for byte (see docs/MODELS.md for the checksums).

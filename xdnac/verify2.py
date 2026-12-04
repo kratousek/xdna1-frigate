@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Compile a model, run it on the NPU, compare EVERY tensor with the reference simulator, check the detections
 against FP32 ONNX Runtime and measure the latency.
 

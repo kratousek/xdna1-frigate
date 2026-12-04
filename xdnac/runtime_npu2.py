@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Runs a compiled package (.xdnapkg, see compile.py) on the XDNA1 NPU."""
 from __future__ import annotations
 

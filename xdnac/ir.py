@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """XDNA-IR: Hardware-aligned NHWC graph IR for AMD XDNA1 (npu1_4col)."""
 from __future__ import annotations
 

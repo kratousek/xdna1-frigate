@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Parser / pretty-printer / builder for XAie TXN control code (npu_inst.txt) of an iree-amd-aie npu1 design.
 
 Only the op kinds that occur in these designs are handled:

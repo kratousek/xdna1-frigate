@@ -1,4 +1,12 @@
-// Clean vectorized Peano AIE2 (npu1) zero_fill micro-kernels.
+// Copyright 2025 The IREE Authors
+//
+// Licensed under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+// From iree-amd-aie (commit fddfec1), compiler/plugins/target/AMD-AIE/iree-amd-aie/Target/uKernels/npu4/peano/
+// zero_fill.cc, modified for xdna1-frigate: zero_fill micro-kernels for AIE2 (npu1) with the tile sizes of this
+// engine and their own unrolling.
 
 template <int M, int N, int r, int u>
 void zero_fill_vectorized(v16int32 *__restrict pC, unsigned offsetC) {
